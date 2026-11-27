@@ -128,12 +128,13 @@ effects are defined in [`game/scripts/sound.va`](game/scripts/sound.va).
 
 ## Languages
 
-English, Spanish, Danish, Finnish, Icelandic, Estonian, Swedish, Norwegian (Bokmål and Nynorsk), and Russian.
+English, Spanish, Danish, Finnish, Icelandic, Estonian, Latvian, Lithuanian, Polish, Swedish,
+Norwegian (Bokmål and Nynorsk), Ukrainian, Belarusian and Russian.
 The language is chosen on first launch and can be changed in Settings.
 
 ## Fonts
 
-Settings has two text sizes: **Classic** (5×7 pixels, the default) and **Large** (7×10 pixels).
+Settings has two text sizes: **Classic** (5×7 pixels, the default) and **Large** (8×11 pixels).
 
 The large font is generated from *Noto Sans Mono Bold* by The Noto Project Authors, under the
 SIL Open Font License 1.1 ([`docs/FONT-LICENSE-OFL.txt`](docs/FONT-LICENSE-OFL.txt)). To regenerate

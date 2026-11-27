@@ -10,7 +10,7 @@ let PLAYER_NAME = "John Peak McCorny"
 // Screen layout. Everything is in screen pixels; ZOOM scales the art and text.
 // The large font needs three rows in the bar; the classic font fits in two.
 fn hud_h() {
-  if font_large() { return 36 * ZOOM }
+  if font_large() { return 44 * ZOOM }
   return 24 * ZOOM
 }
 

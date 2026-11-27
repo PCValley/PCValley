@@ -120,7 +120,8 @@ fn draw_message(msg) {
   for i in 0..len(lines) {
     draw_text(lines[i], x + 10 * z, y + (10 + i * 12) * z, rgb(240, 240, 240), z)
   }
-  draw_text(T("{E}: OK"), x + w - 44 * z, y + h - 11 * z, rgb(255, 220, 120), z)
+  let ok = T("{E}: OK")
+  draw_text(ok, x + w - 10 * z - text_width(ok, z), y + h - 11 * z, rgb(255, 220, 120), z)
 }
 
 fn ui_draw() {
@@ -158,15 +159,15 @@ fn draw_hud_large(top, z) {
   let keys_hint = T("{F5} SAVE   {ESC} MENU")
   draw_text(keys_hint, SCREEN_W - 8 * z - text_width(keys_hint, z), top + 4 * z, rgb(140, 140, 160), z)
   draw_text(TF("PCS {0}  FISH {1}  PARTS {2}", [len(G.pcs), len(G.fish), len(G.inv)]),
-            8 * z, top + 15 * z, rgb(200, 200, 230), z)
+            8 * z, top + 17 * z, rgb(200, 200, 230), z)
   let day = T("DAY") + " " + str(G.day)
-  draw_text(day, 8 * z, top + 26 * z, rgb(220, 220, 220), z)
+  draw_text(day, 8 * z, top + 30 * z, rgb(220, 220, 220), z)
   let status = T("NIGHT - SHOP CLOSED")
   let status_color = rgb(200, 120, 120)
   if G.shopOpen {
     status = T("SHOP OPEN") + " " + str(floor(SHOP_LEN - G.clock)) + "S  " + T("QUEUE") + " " + str(len(G.queue))
     status_color = rgb(255, 220, 120)
   }
-  draw_text(status, 8 * z + text_width(day, z) + 24 * z, top + 26 * z, status_color, z)
+  draw_text(status, 8 * z + text_width(day, z) + 24 * z, top + 30 * z, status_color, z)
   if G.noticeT > 0 { draw_text(G.notice, 8 * z, 8 * z, rgb(255, 230, 120), z) }
 }

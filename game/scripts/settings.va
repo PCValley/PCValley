@@ -8,6 +8,13 @@ fn language_pick_update() {
     if key_pressed("left") || key_pressed("right") {
         LANG_PICK.sel = (LANG_PICK.sel + 1) % len(LANGUAGES)
     }
+    // Up and down move a whole row of five.
+    if key_pressed("down") {
+        LANG_PICK.sel = (LANG_PICK.sel + 5) % len(LANGUAGES)
+    }
+    if key_pressed("up") {
+        LANG_PICK.sel = (LANG_PICK.sel + len(LANGUAGES) - 5) % len(LANGUAGES)
+    }
     if key_pressed("e") || key_pressed("enter") {
         LANG.code = LANGUAGES[LANG_PICK.sel]
         setting_set("lang", LANG.code)
@@ -37,13 +44,13 @@ fn language_pick_draw() {
         let col = i % per_row
         let in_row = min(per_row, len(LANGUAGES) - row * per_row)
         let x = SCREEN_W / 2 + (col - (in_row - 1) / 2) * 90 * z - 24 * z
-        let top = SCREEN_H / 2 - 40 * z + row * 55 * z
+        let top = SCREEN_H / 2 - 40 * z + row * 50 * z
         draw_flag(LANGUAGE_FLAG[code], x, top, LANG_PICK.sel == i)
         let name = LANGUAGE_NAME[code]
         draw_text(name, x + 24 * z - text_width(name, z) / 2, top + 36 * z, rgb(240, 240, 240), z)
     }
     let hint = T("{DPAD_H}  {E}: CONFIRM")
-    draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
+    draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 12 * z, rgb(150, 150, 170), z)
 }
 
 fn settings_enter() {
