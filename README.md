@@ -26,7 +26,7 @@ Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you c
 
 ## FOR AI-SLOP HATERS
 
-This game, it's files, fonts, music and assets are all made by Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then go away and don't pile me up with hate if you wanted to. If you want to test it out, go ahead, but I will close issues that hate out of purely and solely just "Uhm uhhh its vibecoded and vibecoded = bad so yeah". Thank you.
+This game, it's files, fonts, music and assets are all made by Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then please leave the issues page if you are not planning to document an actual issue I (and Claude) need to fix. I may, and will, close all issues hating on this project or making up bugs and issues just to make this project look like it is bad and because it is vibecoded. If you want to test it out, I will not stop you, but if you want to hate, I will not see your issues as serious ones unless they are proven real with it documented and tested by me. Thanks.
 
 ## Controls
 
