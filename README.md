@@ -24,6 +24,10 @@ extra money, and decorate your house. The engine is written in C++; the game its
 
 Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you caught.
 
+## FOR AI-SLOP HATERS
+
+This game, it's files, fonts, music and assets are all made by Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then go away and don't pile me up with hate if you wanted to. If you want to test it out, go ahead, but I will close issues that hate out of purely and solely just "Uhm uhhh its vibecoded and vibecoded = bad so yeah". Thank you.
+
 ## Controls
 
 ### Keyboard
@@ -124,7 +128,7 @@ effects are defined in [`game/scripts/sound.va`](game/scripts/sound.va).
 
 ## Languages
 
-English, Spanish, Danish, Finnish, Icelandic, Swedish, Norwegian (Bokmål and Nynorsk), and Russian.
+English, Spanish, Danish, Finnish, Icelandic, Estonian, Swedish, Norwegian (Bokmål and Nynorsk), and Russian.
 The language is chosen on first launch and can be changed in Settings.
 
 ## Fonts

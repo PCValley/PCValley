@@ -17,8 +17,8 @@ SUPER = 10                                # supersampling factor
 CAP_ROWS = 7                              # capitals are 7 rows tall (rows 2 to 8)
 THRESHOLD = 0.35                          # a cell is lit when at least this share of it is ink
 
-# Characters: printable ASCII, Latin-1 (accented letters, ¿ ¡), and the Cyrillic capitals.
-CODEPOINTS = list(range(0x20, 0x7F)) + list(range(0xA1, 0x100)) + [0x401] + list(range(0x410, 0x450))
+# Characters: printable ASCII, Latin-1 (accented letters, ¿ ¡), Estonian Š and Ž, and the Cyrillic capitals.
+CODEPOINTS = list(range(0x20, 0x7F)) + list(range(0xA1, 0x100)) + [0x401] + list(range(0x410, 0x450)) + [0x160, 0x17D]
 
 
 def cap_height(font, size):
