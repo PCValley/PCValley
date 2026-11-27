@@ -78,7 +78,7 @@ Defined in `engine/src/script/Host.cpp`. Colors are packed numbers from `rgb`/`r
   `draw_sprite(name, x, y [, flipX])`, `sprite_size(name)`,
   `draw_text(text, x, y, color [, scale])`, `text_width(text [, scale])`
 - Color: `rgb(r, g, b)`, `rgba(r, g, b, a)`
-- Input: `key_down(name)` (held), `key_pressed(name)` (went down since the last update).
+- Input: `key_down(name)` (held), `key_pressed(name)` (went down since the last update). Names are actions (`"e"`, `"esc"`, `"up"`, ...), not physical keys. `key_binding(action)` gives the physical key an action uses, `key_bind(action, key)` changes it, and `key_capture()` returns the next physical key pressed (or `nil`), for rebinding.
   Names: `a`–`z`, `0`–`9`, `up down left right space tab esc enter f5 f6`.
 - Random and time: `random()` in [0, 1), `random_int(lo, hi)` inclusive, `time_now()`
 - Files (relative to the `saves/` folder only): `read_file(name)` (string or nil),

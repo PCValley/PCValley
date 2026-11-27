@@ -254,6 +254,8 @@ fn menu_draw() {
     draw_text(title, (SCREEN_W - text_width(title, big)) / 2, SCREEN_H / 4, rgb(255, 220, 120), big)
     let items = menu_items()
     let top = SCREEN_H / 2
+    // A panel behind the options, with the same 8-unit margin around the selected box as the settings.
+    panel(SCREEN_W / 2 - 88 * ZOOM, top - 11 * ZOOM, 176 * ZOOM, ((len(items) - 1) * 16 + 29) * ZOOM)
     for i in 0..len(items) {
         let y = top + i * 16 * ZOOM
         if i == MENU.sel { fill_rect(SCREEN_W / 2 - 80 * ZOOM, y - 3 * ZOOM, 160 * ZOOM, 13 * ZOOM, rgb(70, 90, 140)) }

@@ -30,13 +30,16 @@ All files, fonts, music and assets of this game are made with Claude Opus 5.5. I
 
 ## Controls
 
+The keys below are the defaults. Change them in **Settings → Controls**. A key that another action
+uses is swapped with the old one, so no two actions share a key.
+
 ### Keyboard
 
 | Key       | Action                                   |
 | --------- | ---------------------------------------- |
 | Arrows    | Move, and move through menus             |
 | `E`       | Confirm, talk, interact                  |
-| `Esc`     | Open the menu, or go back                |
+| `Esc`     | Open the menu (Exit is in there), or go back |
 | `F5`      | Save                                     |
 | `F11`     | Toggle fullscreen                        |
 | `R` / `Q` | Turn a piece clockwise / counter-clockwise while decorating |

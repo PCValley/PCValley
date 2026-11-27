@@ -17,10 +17,12 @@ import "menu.va"
 import "language.va"
 import "settings.va"
 import "sound.va"
+import "keys.va"
 
 fn init() {
   sound_init()
   sound_apply()
+  keys_apply()
   LANG.code = setting_get("lang", "en")
   font_set(setting_get("font", "classic"))
   // A language that's no longer offered (such as an older setting) falls back to English.
@@ -80,8 +82,12 @@ fn update(dt) {
     jail_update()
     return
   }
+  if G.scene == "controls" {
+    controls_update()
+    return
+  }
   if key_pressed("esc") {
-    menu_open("MENU", ["SAVE GAME", "SAVE AND QUIT", "SAVE AS NEW SAVE", "SAVE AND GO TO MAIN MENU", "MAIN MENU", "BACK"], pause_pick)
+    menu_open("MENU", ["SAVE GAME", "SAVE AND QUIT", "SAVE AS NEW SAVE", "SAVE AND GO TO MAIN MENU", "MAIN MENU", "EXIT", "BACK"], pause_pick)
     return
   }
   world_update(dt)
@@ -104,7 +110,14 @@ fn pause_pick(i) {
     menu_enter()
   } else if i == 4 {
     menu_enter()
+  } else if i == 5 {
+    menu_open("EXIT THE GAME?", ["EXIT WITHOUT SAVING", "CANCEL"], exit_pick)
   }
+}
+
+// Leaves the game at once. Progress since the last save is lost.
+fn exit_pick(i) {
+  if i == 0 { quit() }
 }
 
 // Writes the game to a new slot (save_2.txt, save_3.txt, ...) and makes it the current save.
@@ -133,6 +146,8 @@ fn draw() {
     decor_draw()
   } else if G.scene == "jail" {
     jail_draw()
+  } else if G.scene == "controls" {
+    controls_draw()
   } else {
     draw_world()
     draw_night_overlay()

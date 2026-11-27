@@ -1,0 +1,118 @@
+// Keyboard controls. The scripts ask for an action by its name (key_pressed("e")). The player picks the
+// physical key for each action on the Controls screen, and the engine maps keys to actions (key_bind).
+
+// The actions, in the order the Controls screen lists them. Each name is also the default key.
+let KEY_ACTIONS = ["up", "down", "left", "right", "e", "esc", "f5", "q", "r"]
+let KEY_NAME = {up: "UP", down: "DOWN", left: "LEFT", right: "RIGHT", e: "INTERACT", esc: "MENU", f5: "SAVE", q: "ROTATE LEFT", r: "ROTATE RIGHT"}
+// Keys that can't be chosen: F11 is fullscreen, and Enter confirms in every menu.
+let KEY_RESERVED = ["f11", "enter"]
+// The Controls screen: rows 0-8 are the actions, then RESET KEYS and BACK.
+let CTRL = {sel: 0, waiting: false, note: ""}
+
+// Applies the saved keys. Runs at start-up, before any screen reads a key.
+fn keys_apply() {
+    for action in KEY_ACTIONS {
+        key_bind(action, setting_get("key_" + action, action))
+    }
+}
+
+// Gives `physical` to `action`. If another action had that key, it takes the key this action had.
+fn key_set(action, physical) {
+    let old = key_binding(action)
+    for other in KEY_ACTIONS {
+        if other != action && key_binding(other) == physical {
+            key_bind(other, old)
+            setting_set("key_" + other, old)
+        }
+    }
+    key_bind(action, physical)
+    setting_set("key_" + action, physical)
+    settings_save()
+}
+
+fn key_reset() {
+    for action in KEY_ACTIONS {
+        key_bind(action, action)
+        setting_set("key_" + action, action)
+    }
+    settings_save()
+}
+
+fn controls_enter() {
+    G.scene = "controls"
+    CTRL.sel = 0
+    CTRL.waiting = false
+    CTRL.note = ""
+}
+
+fn controls_update() {
+    if CTRL.waiting {
+        // The next key pressed becomes the new key. Escape cancels.
+        let k = key_capture()
+        if k == nil { return }
+        if k == "esc" {
+            CTRL.waiting = false
+            return
+        }
+        if index_of(KEY_RESERVED, k) >= 0 { return }
+        let action = KEY_ACTIONS[CTRL.sel]
+        key_set(action, k)
+        CTRL.waiting = false
+        CTRL.note = TF("{0} IS NOW {1}.", [T(KEY_NAME[action]), k])
+        return
+    }
+    if key_pressed("esc") {
+        G.scene = "settings"
+        return
+    }
+    if key_pressed("up") { CTRL.sel = (CTRL.sel + 10) % 11 }
+    if key_pressed("down") { CTRL.sel = (CTRL.sel + 1) % 11 }
+    if key_pressed("e") || key_pressed("enter") {
+        if CTRL.sel < 9 {
+            CTRL.waiting = true
+            CTRL.note = ""
+        } else if CTRL.sel == 9 {
+            key_reset()
+            CTRL.note = T("KEYS RESET.")
+        } else {
+            G.scene = "settings"
+        }
+    }
+}
+
+fn controls_draw() {
+    menu_background()
+    let z = ZOOM
+    let title = T("CONTROLS")
+    draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 7, rgb(255, 220, 120), 2 * z)
+
+    let x = SCREEN_W / 2 - 150 * z
+    let top = SCREEN_H / 2 - 58 * z
+    // The same panel as the other settings screens sits behind the rows, 8 units from the selected box.
+    panel(SCREEN_W / 2 - 166 * z, top - 12 * z, 332 * z, 162 * z)
+    for i in 0..11 {
+        let y = top + i * 13 * z
+        if CTRL.sel == i { fill_rect(x - 8 * z, y - 3 * z, 316 * z, 13 * z, rgb(70, 90, 140)) }
+        if i < 9 {
+            let action = KEY_ACTIONS[i]
+            draw_text(T(KEY_NAME[action]), x, y, rgb(240, 240, 240), z)
+            let shown = key_binding(action)
+            if CTRL.waiting && CTRL.sel == i { shown = "?" }
+            draw_text(shown, x + 200 * z, y, rgb(255, 230, 120), z)
+        } else if i == 9 {
+            draw_text(T("RESET KEYS"), x, y, rgb(240, 240, 240), z)
+        } else {
+            draw_text(T("BACK"), x, y, rgb(240, 240, 240), z)
+        }
+    }
+    if CTRL.note != "" {
+        draw_text(CTRL.note, (SCREEN_W - text_width(CTRL.note, z)) / 2, SCREEN_H - 40 * z, rgb(255, 230, 120), z)
+    }
+    if CTRL.waiting {
+        let hint = TF("PRESS A KEY FOR {0}. {ESC} CANCELS.", [T(KEY_NAME[KEY_ACTIONS[CTRL.sel]])])
+        draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
+    } else {
+        let hint = T("{E}: CHANGE  {ESC}: BACK")
+        draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
+    }
+}

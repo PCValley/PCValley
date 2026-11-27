@@ -148,7 +148,7 @@ fn draw_hud() {
     draw_text(T("NIGHT - SHOP CLOSED"), 120 * z, top + 14 * z, rgb(200, 120, 120), z)
   }
   // Right-aligned, so longer translations still end inside the screen.
-  let keys_hint = T("{F5} SAVE   {ESC} MENU")
+  let keys_hint = T("{E} INTERACT   {F5} SAVE   {ESC} MENU")
   draw_text(keys_hint, SCREEN_W - 8 * z - text_width(keys_hint, z), top + 5 * z, rgb(140, 140, 160), z)
   if G.noticeT > 0 { draw_text(G.notice, 8 * z, 8 * z, rgb(255, 230, 120), z) }
 }
@@ -156,7 +156,7 @@ fn draw_hud() {
 // The bar with the large font: one item per row, so the long translations never overlap.
 fn draw_hud_large(top, z) {
   draw_text(money_str(G.money), 8 * z, top + 4 * z, rgb(120, 230, 120), z)
-  let keys_hint = T("{F5} SAVE   {ESC} MENU")
+  let keys_hint = T("{E} INTERACT   {F5} SAVE   {ESC} MENU")
   draw_text(keys_hint, SCREEN_W - 8 * z - text_width(keys_hint, z), top + 4 * z, rgb(140, 140, 160), z)
   draw_text(TF("PCS {0}  FISH {1}  PARTS {2}", [len(G.pcs), len(G.fish), len(G.inv)]),
             8 * z, top + 17 * z, rgb(200, 200, 230), z)
