@@ -26,7 +26,7 @@ Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you c
 
 ## Do not pile up my issues because of AI code
 
-All files, fonts, music and assets of this game are all made with Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then please leave the issues page if you are not planning to document an actual issue I (and Claude) need to fix. Issues that can't be reproduced or are only 'this is vibecoded' will be closed. If you want to test it out, I will not stop you, but if you want to hate, I will not see your issues as serious ones unless they are proven real with it documented and tested by me. Thanks.
+All files, fonts, music and assets of this game are made with Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then please leave the issues page if you are not planning to document an actual issue I (and Claude) need to fix. Issues that can't be reproduced or are only 'this is vibecoded' will be closed. If you want to test it out, I will not stop you, but if you want to hate, I will not see your issues as serious ones unless they are proven real with it documented and tested by me. Thanks.
 
 ## Controls
 
