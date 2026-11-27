@@ -24,9 +24,9 @@ extra money, and decorate your house. The engine is written in C++; the game its
 
 Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you caught.
 
-## FOR AI-SLOP HATERS
+## Do not pile up my issues because of AI code
 
-This game, it's files, fonts, music and assets are all made by Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then please leave the issues page if you are not planning to document an actual issue I (and Claude) need to fix. I may, and will, close all issues hating on this project or making up bugs and issues just to make this project look like it is bad and because it is vibecoded. If you want to test it out, I will not stop you, but if you want to hate, I will not see your issues as serious ones unless they are proven real with it documented and tested by me. Thanks.
+This game, its files, fonts, music and assets are all made by Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then please leave the issues page if you are not planning to document an actual issue I (and Claude) need to fix. Issues that can't be reproduced or are only 'this is vibecoded' will be closed. If you want to test it out, I will not stop you, but if you want to hate, I will not see your issues as serious ones unless they are proven real with it documented and tested by me. Thanks.
 
 ## Controls
 
