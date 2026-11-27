@@ -1,0 +1,121 @@
+// Sound: chiptune music for each place, and short sound effects for things that happen.
+// The synth is in the engine. Each sound is a list of tones: [wave, from Hz, to Hz, seconds,
+// volume, delay]. Waves: 0 square, 1 triangle, 2 noise. Each track is a list of voices:
+// [wave, volume, steps], where a step is a note name ("C4"), "-" for a rest, or "x" for a hit.
+
+let MUSIC_ON = true
+let SOUND_ON = true
+
+// Defines every sound and track. Called once at start.
+fn sound_init() {
+  sfx_define("tick", [[0, 1200, 1200, 0.03, 0.35]])
+  sfx_define("pick", [[0, 660, 660, 0.07, 0.5], [0, 990, 990, 0.1, 0.5, 0.06]])
+  sfx_define("back", [[1, 500, 300, 0.1, 0.5]])
+  sfx_define("cash", [[0, 988, 1976, 0.08, 0.5], [0, 1319, 1319, 0.2, 0.5, 0.08]])
+  sfx_define("buy", [[1, 440, 880, 0.12, 0.5], [0, 880, 880, 0.12, 0.4, 0.1]])
+  sfx_define("build", [[2, 3000, 1000, 0.04, 0.4], [0, 220, 220, 0.02, 0.4, 0.02]])
+  sfx_define("cast", [[2, 2000, 500, 0.25, 0.35]])
+  sfx_define("splash", [[2, 1500, 300, 0.35, 0.5], [1, 300, 120, 0.3, 0.4]])
+  sfx_define("catch", [[0, 523, 523, 0.1, 0.5], [0, 784, 784, 0.1, 0.5, 0.1], [0, 1046, 1046, 0.2, 0.5, 0.2]])
+  sfx_define("miss", [[1, 400, 150, 0.3, 0.5]])
+  sfx_define("meow", [[1, 600, 1000, 0.25, 0.6], [0, 900, 700, 0.15, 0.25, 0.1]])
+  sfx_define("chomp", [[2, 800, 400, 0.08, 0.5], [2, 800, 400, 0.08, 0.5, 0.14]])
+  sfx_define("message", [[0, 880, 880, 0.05, 0.3]])
+  sfx_define("save", [[0, 523, 523, 0.08, 0.5], [0, 659, 659, 0.08, 0.5, 0.08], [0, 784, 784, 0.16, 0.5, 0.16]])
+  sfx_define("sad", [[1, 392, 196, 0.5, 0.5]])
+  sfx_define("warn", [[0, 220, 110, 0.4, 0.5]])
+  sfx_define("aww", [[1, 700, 500, 0.3, 0.5]])
+  sfx_define("hire", [[0, 330, 330, 0.1, 0.5], [0, 440, 440, 0.1, 0.5, 0.1]])
+
+  // Real-sounding cat meows, built from vibrato, breath and a vowel filter. Each is one of
+  // Mars's meows: the long one, the two "mrow" ones, and the little trill.
+  sfx_define("cat_long", [
+    [1, 420, 780, 0.45, 0.6, 0.0, 5.5, 0.04, 0.12, 900],
+    [1, 780, 720, 0.35, 0.6, 0.45, 5.0, 0.03, 0.12, 700],
+    [1, 720, 430, 0.8, 0.6, 0.8, 4.5, 0.05, 0.15, 500],
+  ])
+  sfx_define("cat_a", [
+    [1, 520, 860, 0.35, 0.6, 0.0, 6.0, 0.04, 0.12, 1000],
+    [1, 860, 500, 0.5, 0.6, 0.35, 5.0, 0.04, 0.15, 600],
+  ])
+  sfx_define("cat_b", [
+    [1, 480, 700, 0.3, 0.6, 0.0, 6.0, 0.05, 0.15, 700],
+    [1, 700, 460, 0.55, 0.6, 0.3, 5.0, 0.05, 0.18, 450],
+  ])
+  sfx_define("cat_rp", [
+    [1, 600, 380, 0.16, 0.6, 0.0, 30.0, 0.06, 0.25, 800],
+    [1, 380, 300, 0.1, 0.5, 0.16, 20.0, 0.05, 0.2, 600],
+  ])
+
+  music_define("menu", 80, [
+    [1, 0.22, ["C4", "-", "E4", "-", "G4", "-", "C5", "-", "B4", "-", "G4", "-", "E4", "-", "G4", "-",
+               "A4", "-", "C5", "-", "E5", "-", "C5", "-", "A4", "-", "F4", "-", "G4", "-", "-", "-"]],
+    [1, 0.3, ["C3", "-", "-", "-", "G2", "-", "-", "-", "A2", "-", "-", "-", "F2", "-", "-", "-",
+              "C3", "-", "-", "-", "G2", "-", "-", "-", "A2", "-", "-", "-", "F2", "-", "G2", "-"]],
+  ])
+  music_define("valley", 92, [
+    [1, 0.2, ["E4", "-", "-", "G4", "A4", "-", "-", "-", "G4", "-", "E4", "-", "D4", "-", "-", "-",
+              "C4", "-", "-", "D4", "E4", "-", "-", "-", "D4", "-", "C4", "-", "-", "-", "-", "-"]],
+    [1, 0.3, ["C3", "-", "-", "-", "G2", "-", "-", "-", "A2", "-", "-", "-", "E2", "-", "-", "-",
+              "F2", "-", "-", "-", "C3", "-", "-", "-", "G2", "-", "-", "-", "G2", "-", "-", "-"]],
+    [2, 0.08, ["x", "-", "-", "-", "-", "-", "-", "-", "x", "-", "-", "-", "-", "-", "-", "-",
+               "x", "-", "-", "-", "-", "-", "-", "-", "x", "-", "-", "-", "-", "-", "-", "-"]],
+  ])
+  music_define("shop", 100, [
+    [1, 0.2, ["G4", "-", "-", "B4", "D5", "-", "-", "-", "B4", "-", "G4", "-", "A4", "-", "-", "-",
+              "C5", "-", "-", "E5", "D5", "-", "-", "-", "C5", "-", "A4", "-", "G4", "-", "-", "-"]],
+    [1, 0.3, ["G2", "-", "-", "-", "G3", "-", "-", "-", "A2", "-", "-", "-", "A3", "-", "-", "-",
+              "C3", "-", "-", "-", "C4", "-", "-", "-", "D3", "-", "-", "-", "G2", "-", "-", "-"]],
+  ])
+  music_define("home", 72, [
+    [1, 0.2, ["A4", "-", "-", "-", "C5", "-", "-", "-", "B4", "-", "-", "-", "A4", "-", "-", "-",
+              "G4", "-", "-", "-", "E4", "-", "-", "-", "F4", "-", "-", "-", "G4", "-", "-", "-"]],
+    [1, 0.3, ["A2", "-", "-", "-", "-", "-", "-", "-", "F2", "-", "-", "-", "-", "-", "-", "-",
+              "G2", "-", "-", "-", "-", "-", "-", "-", "A2", "-", "-", "-", "C3", "-", "-", "-"]],
+  ])
+}
+
+// Plays a sound effect, if sound is on.
+fn sound(name) {
+  sfx_play(name)
+}
+
+// Mars's meow, as the sound his text calls for. The chiptune meow is used when the setting is off.
+fn meow_sound(text) {
+  if setting_get("meow", "cat") == "chip" {
+    sound("meow")
+  } else if text == "MRAAAOOWWWWWW" {
+    sound("cat_long")
+  } else if text == "MRAOWWW" {
+    sound("cat_a")
+  } else if text == "MROEWWW" {
+    sound("cat_b")
+  } else {
+    sound("cat_rp")
+  }
+}
+
+// Picks the music for what the player is doing. Playing the same track again changes nothing.
+fn music_update() {
+  let track = "menu"
+  if G.scene == "play" || G.scene == "fish" {
+    track = "valley"
+    if G.map == "home" { track = "home" }
+    if G.map == "shop" { track = "shop" }
+  } else if G.scene == "build" {
+    track = "shop"
+  } else if G.scene == "decor" {
+    track = "home"
+  } else if G.scene == "jail" {
+    track = "menu"
+  }
+  if ui_busy() && G.scene == "play" { track = "valley" }
+  music_play(track)
+}
+
+// Applies the music and sound settings to the engine.
+fn sound_apply() {
+  MUSIC_ON = setting_get("music", "on") != "off"
+  SOUND_ON = setting_get("sound", "on") != "off"
+  audio_set(MUSIC_ON, SOUND_ON)
+}

@@ -1,0 +1,186 @@
+// Decorating mode: a grid editor for the house. A cursor moves over floor tiles, and you
+// pick up furniture, carry it, and put it down. Esc returns your item and leaves the mode.
+
+let DECOR = {cx: 0, cy: 0, held: nil}
+
+fn is_floor(ch) {
+  return ch == "F" || ch == "o"
+}
+
+fn decor_key(tx, ty) {
+  return str(tx) + "," + str(ty)
+}
+
+// The key of the piece covering tile (tx, ty), or nil. A 2-wide piece is stored under its left tile.
+fn furn_origin(tx, ty) {
+  for i in 0..2 {
+    for j in 0..2 {
+      let k = decor_key(tx - i, ty - j)
+      if has(G.furn, k) {
+        let f = FURN[G.furn[k]]
+        if i < f.w && j < f.h { return k }
+      }
+    }
+  }
+  return nil
+}
+
+// True if a piece `w` tiles wide fits with its left tile at (tx, ty).
+// True if the piece `id` fits with its top-left tile at (tx, ty).
+fn spot_free(tx, ty, id) {
+  let f = FURN[id]
+  for i in 0..f.w {
+    for j in 0..f.h {
+      if !is_floor(tile_at(tx + i, ty + j)) { return false }
+      if furn_origin(tx + i, ty + j) != nil { return false }
+    }
+  }
+  return true
+}
+
+// Turns the carried piece a quarter turn: step 1 is clockwise (R), step -1 counter-clockwise (Q).
+fn rotate_held(step) {
+  if DECOR.held == nil { return }
+  let next = FURN[DECOR.held].cw
+  if step < 0 { next = FURN[DECOR.held].ccw }
+  if next == DECOR.held { return }
+  if spot_free(DECOR.cx, DECOR.cy, next) {
+    DECOR.held = next
+  } else {
+    message(["NOT ENOUGH ROOM TO TURN IT HERE."])
+  }
+}
+
+fn decor_open() {
+  let t = front_tile()
+  DECOR.cx = t.tx
+  DECOR.cy = t.ty
+  DECOR.held = nil
+  G.scene = "decor"
+}
+
+fn decor_close() {
+  if DECOR.held != nil {
+    push(G.furnOwned, DECOR.held)
+    DECOR.held = nil
+  }
+  G.scene = "play"
+}
+
+// Called by the owned-furniture menu: takes one item out of storage and into the hand.
+fn decor_pick(i) {
+  if i >= len(G.furnOwned) { return }
+  DECOR.held = G.furnOwned[i]
+  remove_at(G.furnOwned, i)
+}
+
+// Moves the cursor one tile, but only onto floor.
+fn decor_move(dx, dy) {
+  if is_floor(tile_at(DECOR.cx + dx, DECOR.cy + dy)) {
+    DECOR.cx += dx
+    DECOR.cy += dy
+  }
+}
+
+// E on the cursor. Carrying something: put it down on its layer. Not carrying: pick up the top-most
+// thing here (candle, then furniture, then carpet), or choose something from storage.
+fn decor_use() {
+  let key = decor_key(DECOR.cx, DECOR.cy)
+  if DECOR.held != nil {
+    let layer = FURN[DECOR.held].layer
+    if layer == "floor" {
+      if !is_floor(tile_at(DECOR.cx, DECOR.cy)) {
+        message(["NOT ENOUGH ROOM HERE."])
+      } else if has(G.carpets, key) {
+        message(["THAT SPOT ALREADY HAS SOMETHING IN IT."])
+      } else {
+        G.carpets[key] = DECOR.held
+        DECOR.held = nil
+      }
+    } else if layer == "top" {
+      let origin = furn_origin(DECOR.cx, DECOR.cy)
+      if origin == nil || FURN[G.furn[origin]].top != true {
+        message(["CANDLES GO ON A TABLE OR A SHELF."])
+      } else if has(G.candles, key) {
+        message(["THAT SPOT ALREADY HAS SOMETHING IN IT."])
+      } else {
+        G.candles[key] = DECOR.held
+        DECOR.held = nil
+      }
+    } else {
+      if spot_free(DECOR.cx, DECOR.cy, DECOR.held) {
+        G.furn[key] = DECOR.held
+      sound("build")
+        DECOR.held = nil
+      } else {
+        message(["NOT ENOUGH ROOM HERE."])
+      }
+    }
+    return
+  }
+  if has(G.candles, key) {
+    DECOR.held = G.candles[key]
+    del(G.candles, key)
+    return
+  }
+  let origin = furn_origin(DECOR.cx, DECOR.cy)
+  if origin != nil {
+    DECOR.held = G.furn[origin]
+    del(G.furn, origin)
+  } else if has(G.carpets, key) {
+    DECOR.held = G.carpets[key]
+    del(G.carpets, key)
+  } else if len(G.furnOwned) > 0 {
+    let items = []
+    for id in G.furnOwned { push(items, T(FURN[id].name)) }
+    push(items, "NOTHING")
+    menu_open("PICK AN ITEM TO PLACE", items, decor_pick)
+  } else {
+    message(["BUY FURNITURE AT THE DESK FIRST."])
+  }
+}
+
+fn decor_update() {
+  if key_pressed("esc") {
+    decor_close()
+    return
+  }
+  let dx = 0
+  let dy = 0
+  if key_pressed("left") { dx = -1 }
+  if key_pressed("right") { dx = 1 }
+  if key_pressed("up") { dy = -1 }
+  if key_pressed("down") { dy = 1 }
+  if dx != 0 || dy != 0 { decor_move(dx, dy) }
+  if key_pressed("e") || key_pressed("enter") { decor_use() }
+  if key_pressed("r") { rotate_held(1) }
+  if key_pressed("q") { rotate_held(-1) }
+}
+
+fn decor_draw() {
+  let t = TILE * ZOOM
+  let cam = camera()
+  let sx = DECOR.cx * t - cam[0]
+  let sy = DECOR.cy * t - cam[1]
+  if DECOR.held != nil {
+    draw_sprite(FURN[DECOR.held].sprite, sx, sy, false, ZOOM)
+  }
+  let w = 1
+  let h = 1
+  if DECOR.held != nil {
+    w = FURN[DECOR.held].w
+    h = FURN[DECOR.held].h
+  }
+  stroke_rect(sx, sy, t * w, t * h, rgb(255, 230, 120))
+  stroke_rect(sx + 1, sy + 1, t * w - 2, t * h - 2, rgb(255, 230, 120))
+
+  let top = view_h()
+  fill_rect(0, top, SCREEN_W, hud_h(), rgb(18, 20, 30))
+  let help = T("DECORATING   {DPAD}: MOVE   {E}: PICK UP / PUT DOWN   {ESC}: DONE")
+  if DECOR.held != nil { help = TF("CARRYING {0}   {DPAD}: MOVE   {E}: PUT DOWN   {Q}/{R}: TURN   {ESC}: DONE", [T(FURN[DECOR.held].name)]) }
+  // Long help text wraps onto a second line in the bar.
+  let lines = wrap_lines([help], SCREEN_W - 16 * ZOOM, ZOOM)
+  for i in 0..len(lines) {
+    draw_text(lines[i], 8 * ZOOM, top + (5 + i * 12) * ZOOM, rgb(255, 230, 120), ZOOM)
+  }
+}

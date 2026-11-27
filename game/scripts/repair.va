@@ -1,0 +1,63 @@
+// The repair shop: a second store on the valley road. It is boarded up until the main shop
+// reaches level 3. Once open, customers bring in broken PCs; fixing one uses a part from your
+// stock and pays a fee. Jobs are not saved, like the customer queue, and clear at the end of the day.
+
+let REPAIR_MAX = 4
+
+let REPAIR_JOBS = [
+    {device: "LAPTOP", fault: "WON'T POWER ON", part: "psu_450", fee: 70},
+    {device: "DESKTOP", fault: "CRASHES UNDER LOAD", part: "ram_8", fee: 55},
+    {device: "DESKTOP", fault: "NO SIGNAL", part: "gpu_b", fee: 95},
+    {device: "TOWER", fault: "SLOW BOOT", part: "board_b", fee: 80},
+]
+
+// The repair shop opens with the third shop level.
+fn repair_open() {
+    return G.shopLevel >= 3
+}
+
+// Called every game step during shop hours: a new job arrives now and then.
+fn repair_update(dt) {
+    if !repair_open() { return }
+    G.repairT -= dt
+    if G.repairT <= 0 {
+        G.repairT = random_int(20, 35)
+        if len(G.repairs) < REPAIR_MAX {
+            let t = REPAIR_JOBS[random_int(0, len(REPAIR_JOBS) - 1)]
+            push(G.repairs, {device: t.device, fault: t.fault, part: t.part, fee: t.fee})
+        }
+    }
+}
+
+// The repair counter: pick a job to fix.
+fn repair_menu() {
+    if !repair_open() {
+        message(["BOARDED UP. THE REPAIR SHOP OPENS WHEN THE SHOP REACHES LEVEL 3."])
+        return
+    }
+    if len(G.repairs) == 0 {
+        message(["NO REPAIR JOBS RIGHT NOW."])
+        return
+    }
+    let items = []
+    for job in G.repairs {
+        push(items, TF("{0}: {1}  {2}", [T(job.device), T(job.fault), money_str(job.fee)]))
+    }
+    push(items, "CANCEL")
+    menu_open("REPAIR JOBS", items, repair_pick)
+}
+
+fn repair_pick(i) {
+    if i >= len(G.repairs) { return }
+    let job = G.repairs[i]
+    if index_of(G.inv, job.part) < 0 {
+        message([TF("YOU NEED A {0} FOR THIS REPAIR.", [T(PARTS[job.part].name)])])
+        return
+    }
+    remove_value(G.inv, job.part)
+    G.money += job.fee
+    sound("cash")
+    G.earned += job.fee
+    remove_at(G.repairs, i)
+    message([TF("REPAIRED: {0}. PAID {1}.", [T(job.device), money_str(job.fee)])])
+}

@@ -1,0 +1,153 @@
+// PCValley entry point. The engine calls init() once, update(dt) 60 times a second, and draw() every frame.
+
+import "data.va"
+import "ui.va"
+import "maps.va"
+import "world.va"
+import "shop.va"
+import "fishing.va"
+import "home.va"
+import "save.va"
+import "day.va"
+import "decor.va"
+import "tax.va"
+import "repair.va"
+import "cat.va"
+import "menu.va"
+import "language.va"
+import "settings.va"
+import "sound.va"
+
+fn init() {
+  sound_init()
+  sound_apply()
+  LANG.code = setting_get("lang", "en")
+  font_set(setting_get("font", "classic"))
+  // A language that's no longer offered (such as an older setting) falls back to English.
+  if index_of(LANGUAGES, LANG.code) < 0 { LANG.code = "en" }
+  // The first launch asks for a language. After that the title screen opens.
+  if first_launch_pending() {
+    language_enter()
+  } else {
+    start_title()
+  }
+}
+
+fn update(dt) {
+  // The title screen's day-night cycle runs even while a message is open.
+  MENU.clock += dt
+  // Music follows the place, and the keys make their small sounds where they move through menus.
+  music_update()
+  if ui_busy() || G.scene != "play" {
+    if key_pressed("up") || key_pressed("down") || key_pressed("left") || key_pressed("right") { sound("tick") }
+    if key_pressed("e") || key_pressed("enter") { sound("pick") }
+    if key_pressed("esc") { sound("back") }
+  }
+  if key_pressed("f5") && !ui_busy() && G.scene != "menu" {
+    save_game()
+    message(["GAME SAVED."])
+    return
+  }
+  if ui_busy() {
+    ui_update()
+    return
+  }
+  if G.scene == "menu" {
+    menu_update()
+    return
+  }
+  if G.scene == "language" {
+    language_pick_update()
+    return
+  }
+  if G.scene == "settings" {
+    settings_update()
+    return
+  }
+  if G.scene == "fish" {
+    fishing_update(dt)
+    return
+  }
+  if G.scene == "build" {
+    build_update()
+    return
+  }
+  if G.scene == "decor" {
+    decor_update()
+    return
+  }
+  if G.scene == "jail" {
+    jail_update()
+    return
+  }
+  if key_pressed("esc") {
+    menu_open("MENU", ["SAVE GAME", "SAVE AND QUIT", "SAVE AS NEW SAVE", "SAVE AND GO TO MAIN MENU", "MAIN MENU", "BACK"], pause_pick)
+    return
+  }
+  world_update(dt)
+  mars_update(dt)
+  day_update(dt)
+  if key_pressed("e") { interact() }
+}
+
+fn pause_pick(i) {
+  if i == 0 {
+    save_game()
+    message(["GAME SAVED."])
+  } else if i == 1 {
+    save_game()
+    quit()
+  } else if i == 2 {
+    save_as_new()
+  } else if i == 3 {
+    save_game()
+    menu_enter()
+  } else if i == 4 {
+    menu_enter()
+  }
+}
+
+// Writes the game to a new slot (save_2.txt, save_3.txt, ...) and makes it the current save.
+fn save_as_new() {
+  let n = 2
+  while file_exists("save_" + str(n) + ".txt") { n += 1 }
+  SAVE.file = "save_" + str(n) + ".txt"
+  save_game()
+  message([TF("SAVED AS {0}.", [SAVE.file])])
+}
+
+fn draw() {
+  if G.scene == "menu" {
+    menu_draw()
+  } else if G.scene == "language" {
+    language_pick_draw()
+  } else if G.scene == "settings" {
+    settings_draw()
+  } else if G.scene == "build" {
+    build_draw()
+  } else if G.scene == "fish" {
+    fishing_draw()
+    draw_hud()
+  } else if G.scene == "decor" {
+    draw_world()
+    decor_draw()
+  } else if G.scene == "jail" {
+    jail_draw()
+  } else {
+    draw_world()
+    draw_night_overlay()
+    draw_prompt()
+    draw_hud()
+  }
+  ui_draw()
+  if DEV_BUILD { dev_overlay() }
+}
+
+// Developer builds only: a debug line in the top-right corner.
+fn dev_overlay() {
+  let z = ZOOM
+  let line = "DEV " + VERSION + "  " + G.scene + "  " + G.map + "  " + str(floor(G.px / TILE)) + "," + str(floor(G.py / TILE))
+  let w = text_width(line, z)
+  fill_rect(SCREEN_W - w - 8 * z, 2 * z, w + 6 * z, 9 * z, rgba(0, 0, 0, 150))
+  draw_text(line, SCREEN_W - w - 5 * z, 4 * z, rgb(160, 255, 160), z)
+}

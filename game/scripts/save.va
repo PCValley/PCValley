@@ -1,0 +1,149 @@
+// Saving and loading to save.txt (one "key=value" per line, lists joined with commas).
+
+// The save file F5 writes to. Loading a slot makes it the current one.
+let SAVE = {file: "save.txt"}
+
+fn furn_text() {
+  let parts = []
+  for k in keys(G.furn) { push(parts, k + ":" + G.furn[k]) }
+  return join(parts, ";")
+}
+
+// "x,y:id;..." for a layer of the house (carpets or candles).
+fn layer_text(layer) {
+  let parts = []
+  for k in keys(layer) { push(parts, k + ":" + layer[k]) }
+  return join(parts, ";")
+}
+
+fn pcs_text() {
+  let parts = []
+  for pc in G.pcs { push(parts, str(pc.score) + ":" + str(pc.cost) + ":" + pc.os) }
+  return join(parts, ";")
+}
+
+// Furniture in the owned list, plus anything the player is carrying in decorating mode.
+fn owned_for_save() {
+  let owned = []
+  for id in G.furnOwned { push(owned, id) }
+  if DECOR.held != nil { push(owned, DECOR.held) }
+  return owned
+}
+
+fn save_game() {
+  sound("save")
+  let lines = [
+    "money=" + str(G.money),
+    "day=" + str(G.day),
+    "clock=" + str(G.clock),
+    "earned=" + str(G.earned),
+    "homeLevel=" + str(G.homeLevel),
+    "shopLevel=" + str(G.shopLevel),
+    "taxBuilt=" + str(G.taxBuilt),
+    "taxDebt=" + str(G.taxDebt),
+    "jailDays=" + str(G.jailDays),
+    "workers=" + str(G.workers),
+    "map=" + G.map,
+    "px=" + str(G.px),
+    "py=" + str(G.py),
+    "inv=" + join(G.inv, ","),
+    "fish=" + join(G.fish, ","),
+    "furnOwned=" + join(owned_for_save(), ","),
+    "furn=" + furn_text(),
+    "carpets=" + layer_text(G.carpets),
+    "candles=" + layer_text(G.candles),
+    "pcs=" + pcs_text(),
+    "mars=" + mars_text(),
+  ]
+  return write_file(SAVE.file, join(lines, "\n"))
+}
+
+fn apply_save(key, value) {
+  if key == "money" {
+    G.money = num_or(value, START_MONEY)
+  } else if key == "day" {
+    G.day = num_or(value, 1)
+  } else if key == "clock" {
+    G.clock = num_or(value, 0)
+  } else if key == "earned" {
+    G.earned = num_or(value, 0)
+  } else if key == "homeLevel" {
+    G.homeLevel = num_or(value, 1)
+  } else if key == "shopLevel" {
+    G.shopLevel = num_or(value, 1)
+  } else if key == "workers" {
+    G.workers = num_or(value, 0)
+  } else if key == "taxBuilt" {
+    G.taxBuilt = num_or(value, 0)
+  } else if key == "taxDebt" {
+    G.taxDebt = num_or(value, 0)
+  } else if key == "jailDays" {
+    G.jailDays = num_or(value, 0)
+  } else if key == "map" {
+    G.map = value
+  } else if key == "px" {
+    G.px = num_or(value, 0)
+  } else if key == "py" {
+    G.py = num_or(value, 0)
+  } else if key == "inv" {
+    G.inv = list_of(value, ",")
+  } else if key == "fish" {
+    G.fish = list_of(value, ",")
+  } else if key == "furnOwned" {
+    G.furnOwned = list_of(value, ",")
+  } else if key == "furn" {
+    G.furn = {}
+    for entry in list_of(value, ";") {
+      let p = split(entry, ":")
+      G.furn[p[0]] = p[1]
+    }
+  } else if key == "carpets" {
+    G.carpets = {}
+    for entry in list_of(value, ";") {
+      let p = split(entry, ":")
+      G.carpets[p[0]] = p[1]
+    }
+  } else if key == "candles" {
+    G.candles = {}
+    for entry in list_of(value, ";") {
+      let p = split(entry, ":")
+      G.candles[p[0]] = p[1]
+    }
+  } else if key == "mars" {
+    // "map:x:y". Older saves listed one entry per map; the first one is used.
+    let p = split(split(value, ";")[0], ":")
+    if len(p) == 3 { mars_restore(p[0], num_or(p[1], 0), num_or(p[2], 0)) }
+  } else if key == "pcs" {
+    G.pcs = []
+    for entry in list_of(value, ";") {
+      let p = split(entry, ":")
+      let os = "Windows 11"
+      if len(p) > 2 { os = p[2] }
+      push(G.pcs, {score: num_or(p[0], 0), cost: num_or(p[1], 0), os: os})
+    }
+  }
+}
+
+// Returns false if there is no save file. A damaged line is ignored.
+// Loads the main save. Continue uses this.
+fn load_game() {
+  return load_file("save.txt")
+}
+
+// Loads one save file by name and makes it the current save.
+fn load_file(name) {
+  let text = read_file(name)
+  if text == nil { return false }
+  SAVE.file = name
+  // Saves from before Mars was saved have no position for him: he starts again in the usual place.
+  mars_reset()
+  for line in split(text, "\n") {
+    let parts = split(line, "=")
+    if len(parts) >= 2 { apply_save(parts[0], parts[1]) }
+  }
+  if !has(MAPS, G.map) { G.map = "valley" }
+  home_apply_level()
+  shop_apply_level()
+  if G.jailDays > 0 { G.scene = "jail" }
+  return true
+}

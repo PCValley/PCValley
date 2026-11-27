@@ -1,0 +1,172 @@
+// Menus, message boxes and the HUD. An open menu or message takes all input.
+
+let UI = {menu: nil, msg: nil}
+let MENU_ROWS = 8
+
+fn ui_busy() {
+  return UI.menu != nil || UI.msg != nil
+}
+
+// `handler` is called with the 0-based index of the chosen item.
+fn menu_open(title, items, handler) {
+  UI.menu = {title: title, items: items, handler: handler, sel: 0}
+}
+
+fn message(lines) {
+  UI.msg = {lines: lines, done: nil}
+  sound("message")
+}
+
+// `done` runs after the player closes the message.
+fn message_then(lines, done) {
+  UI.msg = {lines: lines, done: done}
+}
+
+fn ui_update() {
+  if UI.msg != nil {
+    if key_pressed("e") || key_pressed("enter") || key_pressed("esc") {
+      let done = UI.msg.done
+      UI.msg = nil
+      if done != nil { done() }
+    }
+    return
+  }
+  let m = UI.menu
+  let n = len(m.items)
+  if key_pressed("esc") {
+    UI.menu = nil
+    return
+  }
+  if key_pressed("down") { m.sel = (m.sel + 1) % n }
+  if key_pressed("up") { m.sel = (m.sel + n - 1) % n }
+  if key_pressed("e") || key_pressed("enter") {
+    let pick = m.sel
+    let handler = m.handler
+    UI.menu = nil
+    handler(pick)
+  }
+}
+
+fn panel(x, y, w, h) {
+  fill_rect(x, y, w, h, rgba(20, 24, 36, 240))
+  stroke_rect(x, y, w, h, rgb(240, 220, 150))
+}
+
+// Splits each line into several lines so none is wider than maxw pixels at this scale.
+fn wrap_lines(lines, maxw, z) {
+  let out = []
+  for line in lines {
+    if text_width(line, z) <= maxw {
+      push(out, line)
+    } else {
+      let cur = ""
+      for word in split(line, " ") {
+        let candidate = word
+        if cur != "" { candidate = cur + " " + word }
+        if text_width(candidate, z) <= maxw {
+          cur = candidate
+        } else {
+          push(out, cur)
+          cur = word
+        }
+      }
+      if cur != "" { push(out, cur) }
+    }
+  }
+  return out
+}
+
+// The widest of the given texts, in pixels.
+fn widest(texts, z) {
+  let w = 0
+  for t in texts { w = max(w, text_width(t, z)) }
+  return w
+}
+
+fn draw_menu(m) {
+  let z = ZOOM
+  let rows = min(len(m.items), MENU_ROWS)
+  // The box grows to fit the longest text, but never past the screen.
+  let text_w = widest([T(m.title), T("{DPAD_V}  {E}: PICK  {ESC}: BACK")], z)
+  for i in 0..len(m.items) { text_w = max(text_w, text_width(T(m.items[i]), z) + 6 * z) }
+  let w = min(SCREEN_W - 16 * z, max(260 * z, text_w + 28 * z))
+  let h = (36 + rows * 12) * z
+  let x = (SCREEN_W - w) / 2
+  let y = (view_h() - h) / 2
+  panel(x, y, w, h)
+  draw_text(T(m.title), x + 8 * z, y + 8 * z, rgb(255, 220, 120), z)
+  let top = clamp(m.sel - 3, 0, max(0, len(m.items) - rows))
+  for r in 0..rows {
+    let i = top + r
+    let row_y = y + (24 + r * 12) * z
+    if i == m.sel { fill_rect(x + 4 * z, row_y - 2 * z, w - 8 * z, 11 * z, rgb(70, 90, 140)) }
+    draw_text(T(m.items[i]), x + 14 * z, row_y, rgb(240, 240, 240), z)
+  }
+  draw_text(T("{DPAD_V}  {E}: PICK  {ESC}: BACK"), x + 8 * z, y + h - 10 * z, rgb(150, 150, 170), z)
+}
+
+fn draw_message(msg) {
+  let z = ZOOM
+  let translated = []
+  for line in msg.lines { push(translated, T(line)) }
+  // Long lines wrap, and the box grows to fit the longest one, but never past the screen.
+  let maxw = SCREEN_W - 40 * z
+  let lines = wrap_lines(translated, maxw, z)
+  let w = min(SCREEN_W - 16 * z, max(340 * z, widest(lines, z) + 28 * z))
+  let h = (22 + len(lines) * 12 + 14) * z
+  let x = (SCREEN_W - w) / 2
+  let y = 40 * z
+  panel(x, y, w, h)
+  for i in 0..len(lines) {
+    draw_text(lines[i], x + 10 * z, y + (10 + i * 12) * z, rgb(240, 240, 240), z)
+  }
+  draw_text(T("{E}: OK"), x + w - 44 * z, y + h - 11 * z, rgb(255, 220, 120), z)
+}
+
+fn ui_draw() {
+  if UI.menu != nil { draw_menu(UI.menu) }
+  if UI.msg != nil { draw_message(UI.msg) }
+}
+
+fn draw_hud() {
+  let z = ZOOM
+  let top = view_h()
+  fill_rect(0, top, SCREEN_W, hud_h(), rgb(18, 20, 30))
+  if font_large() {
+    draw_hud_large(top, z)
+    return
+  }
+  draw_text(money_str(G.money), 8 * z, top + 5 * z, rgb(120, 230, 120), z)
+  draw_text(T("DAY") + " " + str(G.day), 8 * z, top + 14 * z, rgb(220, 220, 220), z)
+  draw_text(TF("PCS {0}  FISH {1}  PARTS {2}", [len(G.pcs), len(G.fish), len(G.inv)]),
+            120 * z, top + 5 * z, rgb(200, 200, 230), z)
+  if G.shopOpen {
+    draw_text(T("SHOP OPEN") + " " + str(floor(SHOP_LEN - G.clock)) + "S  " + T("QUEUE") + " " + str(len(G.queue)),
+              120 * z, top + 14 * z, rgb(255, 220, 120), z)
+  } else {
+    draw_text(T("NIGHT - SHOP CLOSED"), 120 * z, top + 14 * z, rgb(200, 120, 120), z)
+  }
+  // Right-aligned, so longer translations still end inside the screen.
+  let keys_hint = T("{F5} SAVE   {ESC} MENU")
+  draw_text(keys_hint, SCREEN_W - 8 * z - text_width(keys_hint, z), top + 5 * z, rgb(140, 140, 160), z)
+  if G.noticeT > 0 { draw_text(G.notice, 8 * z, 8 * z, rgb(255, 230, 120), z) }
+}
+
+// The bar with the large font: one item per row, so the long translations never overlap.
+fn draw_hud_large(top, z) {
+  draw_text(money_str(G.money), 8 * z, top + 4 * z, rgb(120, 230, 120), z)
+  let keys_hint = T("{F5} SAVE   {ESC} MENU")
+  draw_text(keys_hint, SCREEN_W - 8 * z - text_width(keys_hint, z), top + 4 * z, rgb(140, 140, 160), z)
+  draw_text(TF("PCS {0}  FISH {1}  PARTS {2}", [len(G.pcs), len(G.fish), len(G.inv)]),
+            8 * z, top + 15 * z, rgb(200, 200, 230), z)
+  let day = T("DAY") + " " + str(G.day)
+  draw_text(day, 8 * z, top + 26 * z, rgb(220, 220, 220), z)
+  let status = T("NIGHT - SHOP CLOSED")
+  let status_color = rgb(200, 120, 120)
+  if G.shopOpen {
+    status = T("SHOP OPEN") + " " + str(floor(SHOP_LEN - G.clock)) + "S  " + T("QUEUE") + " " + str(len(G.queue))
+    status_color = rgb(255, 220, 120)
+  }
+  draw_text(status, 8 * z + text_width(day, z) + 24 * z, top + 26 * z, status_color, z)
+  if G.noticeT > 0 { draw_text(G.notice, 8 * z, 8 * z, rgb(255, 230, 120), z) }
+}

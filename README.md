@@ -1,0 +1,146 @@
+<p align="center">
+  <img src="docs/banner.png" alt="PC Valley" width="640">
+</p>
+
+<p align="center">
+  <em>A top-down pixel-art sim about running a PC shop in a small valley.</em>
+</p>
+
+<p align="center">
+  <a href="#building">Building</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="#sound">Sound</a> ·
+  <a href="#languages">Languages</a> ·
+  <a href="#license">License</a>
+</p>
+
+---
+
+## About
+
+PCValley is a farming-and-shop sim. You build PCs from parts, sell them to customers, fish for
+extra money, and decorate your house. The engine is written in C++; the game itself is written in
+**VaLang**, a small scripting language (see [`docs/VALANG.md`](docs/VALANG.md)).
+
+Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you caught.
+
+## Controls
+
+### Keyboard
+
+| Key       | Action                                   |
+| --------- | ---------------------------------------- |
+| Arrows    | Move, and move through menus             |
+| `E`       | Confirm, talk, interact                  |
+| `Esc`     | Open the menu, or go back                |
+| `F5`      | Save                                     |
+| `F11`     | Toggle fullscreen                        |
+| `R` / `Q` | Turn a piece clockwise / counter-clockwise while decorating |
+
+### Gamepad
+
+| Button          | Key   |
+| --------------- | ----- |
+| Left stick / D-pad | Arrows |
+| A               | `E`   |
+| B, Start        | `Esc` |
+| X               | `R`   |
+| Y               | `F5`  |
+| LB              | `Q`   |
+
+Gamepads work on Linux (kernel joystick) and Windows (Xbox-style controllers through XInput).
+On Windows, plug a controller in before or after starting the game; it's picked up within about
+two seconds.
+
+## Building
+
+You need **CMake 3.16** or later and a **C++17** compiler.
+
+### Linux
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/pcvalley
+```
+
+Optional libraries are found automatically: X11 and Wayland for windows, libpng for PNG sprites,
+and libpulse-simple for sound. Debug builds (`-DCMAKE_BUILD_TYPE=Debug`) print a stack trace when
+the game crashes.
+
+### Windows
+
+Pick one toolchain.
+
+**Visual Studio 2022** (Community is free):
+
+```bat
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+```
+
+The program is `build\Release\pcvalley.exe`.
+
+**MinGW-w64** (from MSYS2, in the MINGW64 shell):
+
+```sh
+cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+The program is `build\pcvalley.exe`. This build links statically, so it needs no DLLs.
+
+#### Running the Windows build
+
+The game data is the `game` folder next to this README. The program looks for `game` beside the
+`.exe` first, then one folder up. If the `.exe` is somewhere else, start it with:
+
+```bat
+pcvalley.exe --game "C:\path\to\PCValley\game"
+```
+
+Settings and saves live beside the `.exe` (`settings.txt` and `Saves\`), so the game folder moves
+as one unit.
+
+#### Packaging a test build
+
+`tools/package-windows.sh` cross-compiles the game on Linux with zig and writes
+`dist/PCValley-Windows.zip`: the `.exe`, the `game` folder and a short readme for players. The first
+run downloads zig with pip, so it needs internet access.
+
+### Developer build
+
+Add `-DPCVALLEY_DEV_BUILD=ON` to show the developer warning and the on-screen debug line.
+
+## Sound
+
+The music and sound effects are chiptune, made by the engine's own synth
+([`engine/src/audio`](engine/src/audio)), so there are no sound files to ship. The songs and
+effects are defined in [`game/scripts/sound.va`](game/scripts/sound.va).
+
+- **Linux:** plays through PulseAudio (or PipeWire) when `libpulse-simple` is installed.
+- **Windows:** plays through the built-in wave output.
+- **Settings:** music, sound effects and Mars's meows can each be switched on or off.
+
+## Languages
+
+English, Spanish, Danish, Finnish, Icelandic, Swedish, Norwegian (Bokmål and Nynorsk), and Russian.
+The language is chosen on first launch and can be changed in Settings.
+
+## Fonts
+
+Settings has two text sizes: **Classic** (5×7 pixels, the default) and **Large** (7×10 pixels).
+
+The large font is generated from *Noto Sans Mono Bold* by The Noto Project Authors, under the
+SIL Open Font License 1.1 ([`docs/FONT-LICENSE-OFL.txt`](docs/FONT-LICENSE-OFL.txt)). To regenerate
+[`engine/src/render/LargeFont.inc`](engine/src/render/LargeFont.inc), run
+[`tools/make-large-font.py`](tools/make-large-font.py) (it needs Pillow).
+
+## License
+
+PCValley is free software, licensed under the **GNU Lesser General Public License, version 3 or
+later** (LGPL-3.0-or-later). See [`LICENSE`](LICENSE) (the LGPL) and [`COPYING`](COPYING) (the GPL
+it refers to).
+
+Third-party files keep their own notices. For example, [`engine/protocols/xdg-shell.xml`](engine/protocols/xdg-shell.xml)
+is MIT licensed.

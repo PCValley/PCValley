@@ -1,0 +1,183 @@
+// The language screen (first launch) and the settings screen.
+
+let LANG_PICK = {sel: 0}
+let SETT = {sel: 0, restart: false}
+
+// First launch: choose the language. E confirms, and the choice is saved.
+fn language_pick_update() {
+    if key_pressed("left") || key_pressed("right") {
+        LANG_PICK.sel = (LANG_PICK.sel + 1) % len(LANGUAGES)
+    }
+    if key_pressed("e") || key_pressed("enter") {
+        LANG.code = LANGUAGES[LANG_PICK.sel]
+        setting_set("lang", LANG.code)
+        settings_save()
+        mark_first_launch_done()
+        start_title()
+    }
+}
+
+// Draws a flag at (x, y), scaled, with a frame when it's selected.
+fn draw_flag(name, x, y, selected) {
+    let z = 2 * ZOOM
+    if selected { stroke_rect(x - 5 * ZOOM, y - 5 * ZOOM, 24 * z + 10 * ZOOM, 16 * z + 10 * ZOOM, rgb(255, 230, 120)) }
+    draw_sprite(name, x, y, false, z)
+}
+
+// The languages are laid out in rows of five: 96 pixels wide flags, 180 pixels apart.
+fn language_pick_draw() {
+    menu_background()
+    let z = ZOOM
+    let title = T("CHOOSE YOUR LANGUAGE")
+    draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 4, rgb(255, 220, 120), 2 * z)
+    let per_row = 5
+    for i in 0..len(LANGUAGES) {
+        let code = LANGUAGES[i]
+        let row = floor(i / per_row)
+        let col = i % per_row
+        let in_row = min(per_row, len(LANGUAGES) - row * per_row)
+        let x = SCREEN_W / 2 + (col - (in_row - 1) / 2) * 90 * z - 24 * z
+        let top = SCREEN_H / 2 - 40 * z + row * 55 * z
+        draw_flag(LANGUAGE_FLAG[code], x, top, LANG_PICK.sel == i)
+        let name = LANGUAGE_NAME[code]
+        draw_text(name, x + 24 * z - text_width(name, z) / 2, top + 36 * z, rgb(240, 240, 240), z)
+    }
+    let hint = T("{DPAD_H}  {E}: CONFIRM")
+    draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
+}
+
+fn settings_enter() {
+    G.scene = "settings"
+    SETT.sel = 0
+}
+
+fn settings_close() {
+    settings_save()
+    G.scene = "menu"
+    MENU.sel = 0
+}
+
+// Changes the highlighted setting. Left, right or E all step to the next choice.
+fn settings_change(step) {
+    if SETT.sel == 0 {
+        let i = index_of(LANGUAGES, LANG.code)
+        LANG.code = LANGUAGES[(i + step + len(LANGUAGES)) % len(LANGUAGES)]
+        setting_set("lang", LANG.code)
+    } else if SETT.sel == 1 && platform_name() != "windows" {
+        let current = setting_get("backend", "auto")
+        let i = index_of(DISPLAY_CHOICES, current)
+        if i < 0 { i = 0 }
+        setting_set("backend", DISPLAY_CHOICES[(i + step + len(DISPLAY_CHOICES)) % len(DISPLAY_CHOICES)])
+        SETT.restart = true
+    } else if SETT.sel == 2 {
+        // The font takes effect straight away.
+        let name = "large"
+        if setting_get("font", "classic") == "large" { name = "classic" }
+        setting_set("font", name)
+        font_set(name)
+    } else if SETT.sel == 3 {
+        if setting_get("music", "on") == "off" {
+            setting_set("music", "on")
+        } else {
+            setting_set("music", "off")
+        }
+        sound_apply()
+    } else if SETT.sel == 5 {
+        if setting_get("meow", "cat") == "cat" {
+            setting_set("meow", "chip")
+        } else {
+            setting_set("meow", "cat")
+        }
+    } else if SETT.sel == 4 {
+        if setting_get("sound", "on") == "off" {
+            setting_set("sound", "on")
+        } else {
+            setting_set("sound", "off")
+        }
+        sound_apply()
+    }
+    settings_save()
+}
+
+fn settings_update() {
+    if key_pressed("esc") {
+        settings_close()
+        return
+    }
+    if key_pressed("down") { SETT.sel = (SETT.sel + 1) % 7 }
+    if key_pressed("up") { SETT.sel = (SETT.sel + 6) % 7 }
+    if SETT.sel < 6 {
+        if key_pressed("left") { settings_change(-1) }
+        if key_pressed("right") { settings_change(1) }
+        if key_pressed("e") || key_pressed("enter") { settings_change(1) }
+    } else if key_pressed("e") || key_pressed("enter") {
+        settings_close()
+    }
+}
+
+fn settings_draw() {
+    menu_background()
+    let z = ZOOM
+    let title = T("SETTINGS")
+    draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 5, rgb(255, 220, 120), 2 * z)
+
+    let x = SCREEN_W / 2 - 110 * z
+    let y = SCREEN_H / 2 - 40 * z
+    // Language: flag and name.
+    if SETT.sel == 0 { fill_rect(x - 8 * z, y - 4 * z, 236 * z, 40 * z, rgb(70, 90, 140)) }
+    draw_sprite(LANGUAGE_FLAG[LANG.code], x, y, false, 2 * z)
+    draw_text(T("LANGUAGE") + ":  " + LANGUAGE_NAME[LANG.code], x + 56 * z, y + 14 * z, rgb(240, 240, 240), z)
+
+    // Display backend.
+    // Windows has one window system, so there is nothing to choose there.
+    let backend = setting_get("backend", "auto")
+    let row2 = y + 50 * z
+    if SETT.sel == 1 { fill_rect(x - 8 * z, row2 - 4 * z, 236 * z, 16 * z, rgb(70, 90, 140)) }
+    let shown = DISPLAY_NAME[backend]
+    if platform_name() == "windows" { shown = "WINDOWS" }
+    draw_text(T("DISPLAY") + ":  " + shown, x + 4 * z, row2, rgb(240, 240, 240), z)
+
+    // Font: classic 5x7 or large 7x10.
+    let row3 = y + 68 * z
+    if SETT.sel == 2 { fill_rect(x - 8 * z, row3 - 4 * z, 236 * z, 16 * z, rgb(70, 90, 140)) }
+    let font_name = T("CLASSIC")
+    if font_large() { font_name = T("LARGE") }
+    draw_text(T("FONT") + ":  " + font_name, x + 4 * z, row3, rgb(240, 240, 240), z)
+
+    // Music and sound: on or off.
+    let music_y = y + 86 * z
+    if SETT.sel == 3 { fill_rect(x - 8 * z, music_y - 4 * z, 236 * z, 16 * z, rgb(70, 90, 140)) }
+    let music_name = T("ON")
+    if setting_get("music", "on") == "off" { music_name = T("OFF") }
+    draw_text(T("MUSIC") + ":  " + music_name, x + 4 * z, music_y, rgb(240, 240, 240), z)
+
+    let sound_y = y + 104 * z
+    if SETT.sel == 4 { fill_rect(x - 8 * z, sound_y - 4 * z, 236 * z, 16 * z, rgb(70, 90, 140)) }
+    let sound_name = T("ON")
+    if setting_get("sound", "on") == "off" { sound_name = T("OFF") }
+    draw_text(T("SOUND") + ":  " + sound_name, x + 4 * z, sound_y, rgb(240, 240, 240), z)
+
+    // Meows: real cat sounds, or the chiptune ones.
+    let meow_y = y + 122 * z
+    if SETT.sel == 5 { fill_rect(x - 8 * z, meow_y - 4 * z, 236 * z, 16 * z, rgb(70, 90, 140)) }
+    let meow_name = T("CAT")
+    if setting_get("meow", "cat") == "chip" { meow_name = T("CHIPTUNE") }
+    draw_text(T("MEOW") + ":  " + meow_name, x + 4 * z, meow_y, rgb(240, 240, 240), z)
+
+    let back_y = y + 140 * z
+    if SETT.sel == 6 { fill_rect(x - 8 * z, back_y - 4 * z, 236 * z, 16 * z, rgb(70, 90, 140)) }
+    draw_text(T("BACK"), x + 4 * z, back_y, rgb(240, 240, 240), z)
+
+    if SETT.restart {
+        let note = T("RESTART PCVALLEY TO APPLY")
+        draw_text(note, (SCREEN_W - text_width(note, z)) / 2, SCREEN_H - 40 * z, rgb(255, 230, 120), z)
+    }
+    let hint = T("{E}: CHANGE  {ESC}: BACK")
+    draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
+}
+
+// Opens the language screen on first launch.
+fn language_enter() {
+    G.scene = "language"
+    LANG_PICK.sel = 0
+}

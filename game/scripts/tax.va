@@ -1,0 +1,121 @@
+// Taxes, tax evasion, jail, and manufacturer prebuilt offers. Taxes start at shop level 4.
+
+let TAX = {due: 0, owed: 0}
+let TAX_RATE = 200            // per PC built in the tax period
+let TAX_EVADE_CHANCE = 0.4    // chance an under-reported return is caught
+let JAIL_DAYS = 3
+let OFFER_CHANCE = 0.25
+let OFFER_BRANDS = ["NORDIC FORGE", "VEXA SYSTEMS", "TAURO LABS"]
+
+// Pays `amount`. Whatever the player can't cover becomes debt for the next tax day.
+fn pay_tax(amount) {
+    if G.money >= amount {
+        G.money -= amount
+        sound("cash")
+    } else {
+        G.taxDebt += amount - G.money
+        G.money = 0
+    }
+}
+
+// Runs when a tax period ends: asks how to file.
+fn tax_day() {
+    TAX.due = G.taxBuilt * TAX_RATE
+    G.taxBuilt = 0
+    TAX.owed = TAX.due + G.taxDebt
+    G.taxDebt = 0
+    if TAX.owed == 0 {
+        message(["TAX DAY: NOTHING TO PAY THIS TIME."])
+        return
+    }
+    let honest = TF("PAY IN FULL  ${0}", [TAX.owed])
+    let hidden = TF("UNDER-REPORT  ${0}", [TAX.owed - floor(TAX.due / 2)])
+    menu_open("TAX DAY", [honest, hidden], tax_pick)
+}
+
+fn tax_pick(i) {
+    if i == 0 {
+        pay_tax(TAX.owed)
+        message(["TAXES PAID IN FULL."])
+        return
+    }
+    if random() < TAX_EVADE_CHANCE {
+        pay_tax(TAX.owed)
+        arrest()
+    } else {
+        pay_tax(TAX.owed - floor(TAX.due / 2))
+        message(["YOUR RETURN WAS ACCEPTED. THIS TIME."])
+    }
+}
+
+fn arrest() {
+    sound("sad")
+    G.jailDays = JAIL_DAYS
+    G.scene = "jail"
+    G.shopOpen = false
+    G.queue = []
+    UI.menu = nil
+    message(["ARRESTED FOR TAX FRAUD.", TF("YOU WILL SPEND {0} DAYS IN A CELL. THE SHOP IS CLOSED.", [JAIL_DAYS])])
+}
+
+// Each E press spends a day in the cell. The last one lets the player out, at home.
+fn jail_update() {
+    if !key_pressed("e") { return }
+    G.jailDays -= 1
+    G.day += 1
+    G.clock = 0
+    if G.jailDays > 0 { return }
+    G.scene = "play"
+    G.shopOpen = true
+    enter_map("home", 6 * TILE, 7 * TILE)
+    save_game()
+    message(["YOU ARE RELEASED. BACK TO WORK."])
+}
+
+fn jail_draw() {
+    fill_rect(0, 0, SCREEN_W, SCREEN_H, rgb(10, 10, 14))
+    let bars_x = (SCREEN_W - 200 * ZOOM) / 2
+    for i in 0..9 {
+        fill_rect(bars_x + i * 24 * ZOOM, 30 * ZOOM, 4 * ZOOM, 90 * ZOOM, rgb(120, 120, 130))
+    }
+    let title = T("PRISON CELL")
+    draw_text(title, (SCREEN_W - text_width(title, 2 * ZOOM)) / 2, 150 * ZOOM, rgb(200, 200, 210), 2 * ZOOM)
+    let days = TF("DAYS LEFT: {0}", [G.jailDays])
+    draw_text(days, (SCREEN_W - text_width(days, ZOOM)) / 2, 185 * ZOOM, rgb(240, 240, 240), ZOOM)
+    let hint = T("{E}: WAIT A DAY")
+    draw_text(hint, (SCREEN_W - text_width(hint, ZOOM)) / 2, 205 * ZOOM, rgb(150, 150, 170), ZOOM)
+}
+
+// Each day, a manufacturer may offer a prebuilt. Offers wait at the home PC.
+fn offers_tick() {
+    if G.shopLevel < 4 { return }
+    if len(G.offers) >= 3 { return }
+    if random() >= OFFER_CHANCE { return }
+    let score = random_int(4, 18) * 5
+    let os = OS_LIST[random_int(0, len(OS_LIST) - 1)]
+    let price = score * 9 + random_int(0, 60)
+    let brand = OFFER_BRANDS[random_int(0, len(OFFER_BRANDS) - 1)]
+    push(G.offers, {brand: brand, score: score, os: os, price: price})
+}
+
+fn offers_menu() {
+    let items = []
+    for o in G.offers {
+        push(items, TF("{0}  SCORE {1}, {2}  ${3}", [o.brand, o.score, T(o.os), o.price]))
+    }
+    push(items, "CANCEL")
+    menu_open("MANUFACTURER OFFERS", items, offer_pick)
+}
+
+fn offer_pick(i) {
+    if i >= len(G.offers) { return }
+    let o = G.offers[i]
+    if G.money < o.price {
+        message([TF("THAT PREBUILT COSTS ${0}.", [o.price])])
+        return
+    }
+    G.money -= o.price
+    push(G.pcs, {score: o.score, cost: o.price, os: o.os})
+    remove_at(G.offers, i)
+    message([TF("PREBUILT RECEIVED: {0}, {1}. READY TO SELL.", [o.brand, T(o.os)])])
+}

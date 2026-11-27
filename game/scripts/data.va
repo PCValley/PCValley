@@ -1,0 +1,179 @@
+// Game content and shared state. No engine calls here except SCREEN_W/SCREEN_H.
+
+let DAY_LEN = 120        // seconds per in-game day
+let SHOP_LEN = 90        // the shop closes this many seconds into the day
+let START_MONEY = 1000
+let QUEUE_MAX = 3
+let PC_MARKUP = 1.1      // customers pay parts cost times this
+let PLAYER_NAME = "John Peak McCorny"
+
+// Screen layout. Everything is in screen pixels; ZOOM scales the art and text.
+// The large font needs three rows in the bar; the classic font fits in two.
+fn hud_h() {
+  if font_large() { return 36 * ZOOM }
+  return 24 * ZOOM
+}
+
+fn view_h() {
+  return SCREEN_H - hud_h()
+}
+
+// Everything the player owns and where they are. Saved to save.txt.
+fn new_state() {
+  return {
+  money: START_MONEY,
+  day: 1,
+  clock: 0,
+  earned: 0,
+  spawnT: 4,
+  shopOpen: true,
+  scene: "play",           // "play", "build" or "fish"
+  inv: ["cpu_b", "gpu_b", "ram_8", "board_b", "psu_450", "case_m"],  // starter kit
+  fish: [],                // fish ids waiting to be sold
+  pcs: [],                 // finished PCs: {score, cost}
+  queue: [],               // customers waiting at the counter
+  repairs: [],             // broken PCs waiting at the repair counter
+  repairT: 0,              // seconds until the next repair job arrives
+  furnOwned: [],           // furniture bought but not placed
+  furn: {},                // "x,y" in home -> furniture id
+  carpets: {},             // "x,y" in home -> carpet id (under everything)
+  candles: {},             // "x,y" in home -> candle id (on a table or shelf)
+  map: "valley",
+  homeLevel: 1,            // 1 to 3, bought at the desk
+  shopLevel: 1,            // 1 to 3, bought at the counter
+  workers: 0,              // hired at the server rack (level 3 shop)
+  workerT: 25,             // seconds until workers act again
+  notice: "",              // short message shown while the shop runs by itself
+  noticeT: 0,
+  taxBuilt: 0,             // PCs built in the current 10-day tax period
+  taxDebt: 0,              // taxes not paid in full, carried to the next tax day
+  jailDays: 0,             // days left in a cell
+  offers: [],              // manufacturer prebuilt offers waiting at the desk
+  px: 0,
+  py: 0,
+  fx: 0,                   // facing direction, in tiles
+  fy: 1,
+  moving: false,           // true while a movement key is held
+  sitting: false,          // true while the player sits on a sofa
+  seatKey: "",             // the sofa being sat on, as its "x,y" key
+  walkT: 0,                // seconds of walking, drives the walk cycle
+  prompt: nil,
+  }
+}
+
+let G = new_state()
+
+let SLOTS = ["cpu", "gpu", "ram", "board", "psu", "case"]
+let SLOT_LABEL = {cpu: "CPU", gpu: "GPU", ram: "RAM", board: "MOTHERBOARD", psu: "PSU", case: "CASE"}
+
+let PARTS = {
+  cpu_b: {name: "BUDGET CPU", kind: "cpu", cost: 70, perf: 12},
+  cpu_m: {name: "MIDRANGE CPU", kind: "cpu", cost: 180, perf: 25},
+  cpu_p: {name: "PRO CPU", kind: "cpu", cost: 420, perf: 45},
+  gpu_b: {name: "BUDGET GPU", kind: "gpu", cost: 90, perf: 14},
+  gpu_m: {name: "MIDRANGE GPU", kind: "gpu", cost: 240, perf: 30},
+  gpu_p: {name: "ULTRA GPU", kind: "gpu", cost: 600, perf: 60},
+  ram_8: {name: "8GB RAM", kind: "ram", cost: 40, perf: 8},
+  ram_16: {name: "16GB RAM", kind: "ram", cost: 80, perf: 15},
+  ram_32: {name: "32GB RAM", kind: "ram", cost: 150, perf: 24},
+  board_b: {name: "BASIC BOARD", kind: "board", cost: 60, perf: 4},
+  board_z: {name: "PRO BOARD", kind: "board", cost: 160, perf: 10},
+  psu_450: {name: "450W PSU", kind: "psu", cost: 45, perf: 0},
+  psu_750: {name: "750W PSU", kind: "psu", cost: 95, perf: 2},
+  case_m: {name: "MESH CASE", kind: "case", cost: 50, perf: 0},
+  case_g: {name: "GLASS CASE", kind: "case", cost: 110, perf: 3},
+}
+let PART_ORDER = ["cpu_b", "cpu_m", "cpu_p", "gpu_b", "gpu_m", "gpu_p", "ram_8", "ram_16", "ram_32",
+                  "board_b", "board_z", "psu_450", "psu_750", "case_m", "case_g"]
+
+// A customer needs a PC with at least `need` performance and costs at most `budget`.
+let CUSTOMERS = [
+  {name: "STUDENT", budget: 420, need: 18, patience: 60, sprite: "customer_a", os: "any"},
+  {name: "OFFICE", budget: 400, need: 10, patience: 50, sprite: "customer_b", os: "Windows 11"},
+  {name: "GAMER", budget: 1100, need: 55, patience: 70, sprite: "customer_a", os: "Linux"},
+  {name: "STREAMER", budget: 1700, need: 80, patience: 60, sprite: "customer_b", os: "macOS"},
+]
+
+let FISH = {
+  carp: {name: "CARP", value: 8, weight: 50},
+  bass: {name: "BASS", value: 22, weight: 30},
+  trout: {name: "TROUT", value: 40, weight: 15},
+  koi: {name: "GOLDEN KOI", value: 150, weight: 5},
+}
+let FISH_IDS = ["carp", "bass", "trout", "koi"]
+
+let SHOP_COST = [5000, 15000, 40000]   // price of shop levels 2, 3 and 4
+
+let OS_LIST = ["Windows 11", "Linux", "macOS"]
+let REIMAGE_COST = 25
+let WORKER_COST = 2500
+let MAX_WORKERS = 3
+let WORKER_INTERVAL = 25
+
+// w and h are the footprint in tiles. turns is the quarter turns clockwise from the base shape
+// (0 to 3). cw and ccw are the orientation after turning one step. Only the base ids are sold.
+// solid: the player can't walk through it. layer: "furn" (the usual furniture), "floor" (carpets,
+// drawn under everything), or "top" (candles, placed on a piece marked top = true).
+// rug_v and sofa_v are the old names of the vertical versions, kept so older saves still load.
+let FURN = {
+  rug: {name: "RUG", price: 40, sprite: "rug", w: 2, h: 1, turns: 0, cw: "rug_1", ccw: "rug_3", layer: "furn"},
+  rug_1: {name: "RUG", sprite: "rug", w: 1, h: 2, turns: 1, cw: "rug_2", ccw: "rug", layer: "furn"},
+  rug_2: {name: "RUG", sprite: "rug", w: 2, h: 1, turns: 2, cw: "rug_3", ccw: "rug_1", layer: "furn"},
+  rug_3: {name: "RUG", sprite: "rug", w: 1, h: 2, turns: 3, cw: "rug", ccw: "rug_2", layer: "furn"},
+  rug_v: {name: "RUG", sprite: "rug", w: 1, h: 2, turns: 1, cw: "rug_2", ccw: "rug", layer: "furn"},
+  sofa: {name: "SOFA", price: 120, sprite: "sofa", w: 2, h: 1, turns: 0, cw: "sofa_1", ccw: "sofa_3", layer: "furn", solid: true},
+  sofa_1: {name: "SOFA", sprite: "sofa", w: 1, h: 2, turns: 1, cw: "sofa_2", ccw: "sofa", layer: "furn", solid: true},
+  sofa_2: {name: "SOFA", sprite: "sofa", w: 2, h: 1, turns: 2, cw: "sofa_3", ccw: "sofa_1", layer: "furn", solid: true},
+  sofa_3: {name: "SOFA", sprite: "sofa", w: 1, h: 2, turns: 3, cw: "sofa", ccw: "sofa_2", layer: "furn", solid: true},
+  sofa_v: {name: "SOFA", sprite: "sofa", w: 1, h: 2, turns: 1, cw: "sofa_2", ccw: "sofa", layer: "furn", solid: true},
+  plant: {name: "PLANT", price: 25, sprite: "plant", w: 1, h: 1, turns: 0, cw: "plant", ccw: "plant", layer: "furn"},
+  table: {name: "TABLE", price: 60, sprite: "table", w: 1, h: 1, turns: 0, cw: "table", ccw: "table", layer: "furn", solid: true, top: true},
+  shelf: {name: "SHELF", price: 50, sprite: "shelf", w: 1, h: 1, turns: 0, cw: "shelf", ccw: "shelf", layer: "furn", solid: true, top: true},
+  carpet: {name: "CARPET", price: 35, sprite: "carpet", w: 1, h: 1, turns: 0, cw: "carpet", ccw: "carpet", layer: "floor"},
+  candle: {name: "CANDLE", price: 10, sprite: "candle", w: 1, h: 1, turns: 0, cw: "candle", ccw: "candle", layer: "top"},
+  catbed: {name: "CAT BED", price: 45, sprite: "catbed", w: 1, h: 1, turns: 0, cw: "catbed", ccw: "catbed", layer: "furn"},
+}
+let FURN_IDS = ["rug", "sofa", "plant", "table", "shelf", "carpet", "candle", "catbed"]
+
+fn money_str(n) {
+  return "$" + str(n)
+}
+
+fn price_of(pc) {
+  return floor(pc.cost * PC_MARKUP)
+}
+
+fn index_of(list, value) {
+  for i in 0..len(list) {
+    if list[i] == value { return i }
+  }
+  return -1
+}
+
+fn remove_value(list, value) {
+  let i = index_of(list, value)
+  if i >= 0 { remove_at(list, i) }
+}
+
+fn join(list, sep) {
+  let out = ""
+  for i in 0..len(list) {
+    if i > 0 { out += sep }
+    out += str(list[i])
+  }
+  return out
+}
+
+// Splits "a,b,c" on `sep` into an array. An empty string gives an empty array.
+fn list_of(s, sep) {
+  let out = []
+  if s == "" { return out }
+  for part in split(s, sep) { push(out, part) }
+  return out
+}
+
+fn num_or(s, fallback) {
+  let v = num(s)
+  if v == nil { return fallback }
+  return v
+}

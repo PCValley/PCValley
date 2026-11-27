@@ -1,0 +1,269 @@
+// The title screen. Continue loads the save in the save folder; New Game starts over.
+
+// sel: highlighted entry. clock: seconds the title screen has been up, drives the day-night cycle.
+let MENU = {sel: 0, clock: 0}
+
+// One full day on the title screen takes this many seconds.
+let MENU_DAY_LEN = 30
+
+// Sky colours through the day, by phase (0 = midnight, 0.5 = noon). Each entry gives the colour
+// at the top of the sky and at the horizon. Between entries the colours blend.
+let SKY_KEYS = [
+    {p: 0.0, top: [10, 14, 36], low: [30, 36, 70]},
+    {p: 0.22, top: [70, 80, 140], low: [240, 150, 110]},
+    {p: 0.38, top: [90, 160, 230], low: [190, 225, 250]},
+    {p: 0.62, top: [90, 160, 230], low: [190, 225, 250]},
+    {p: 0.78, top: [80, 70, 130], low: [240, 130, 90]},
+    {p: 1.0, top: [10, 14, 36], low: [30, 36, 70]},
+]
+
+fn mix(a, b, k) {
+    return a + (b - a) * k
+}
+
+fn mix3(a, b, k) {
+    return [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)]
+}
+
+// The sky at a phase in [0, 1): {top, low} colours.
+fn sky_at(p) {
+    for i in 0..len(SKY_KEYS) - 1 {
+        let a = SKY_KEYS[i]
+        let b = SKY_KEYS[i + 1]
+        if p >= a.p && p <= b.p {
+            let k = (p - a.p) / (b.p - a.p)
+            return {top: mix3(a.top, b.top, k), low: mix3(a.low, b.low, k)}
+        }
+    }
+    return {top: SKY_KEYS[0].top, low: SKY_KEYS[0].low}
+}
+
+// 0 in full day, 1 at midnight, judged from how bright the top of the sky is.
+fn night_amount(sky) {
+    return clamp((140 - sky.top[2]) / 130, 0, 1)
+}
+
+// Entries shown on the title screen. Continue is only there when a save exists.
+fn menu_items() {
+    let items = []
+    if len(list_saves()) > 0 { push(items, "CONTINUE") }
+    if len(list_saves()) > 0 { push(items, "ALL SAVES") }
+    push(items, "NEW GAME")
+    push(items, "SETTINGS")
+    push(items, "QUIT")
+    return items
+}
+
+// Opens the title screen. Developer builds warn first.
+fn start_title() {
+    menu_enter()
+    if DEV_BUILD {
+        message(["WARNING: THIS IS A DEVELOPER BUILD.", "THINGS MIGHT BREAK.", "PRESS E TO CONTINUE."])
+    }
+}
+
+fn menu_enter() {
+    G.scene = "menu"
+    MENU.sel = 0
+}
+
+// Starts a fresh game in the valley.
+fn new_game() {
+    G = new_state()
+    mars_reset()
+    SAVE.file = "save.txt"
+    home_apply_level()
+    shop_apply_level()
+    DECOR.held = nil
+    enter_map("valley", 7 * TILE, 9 * TILE)
+    G.scene = "play"
+    message([TF("WELCOME TO PC VALLEY, {0}.", [PLAYER_NAME]), "BUILD PCS, SELL THEM, FISH ON THE SIDE.", "{F5} SAVES. {ESC} OPENS THE MENU."])
+}
+
+// Loads the most recent save.
+fn continue_game() {
+    let names = list_saves()
+    if len(names) == 0 {
+        message(["THERE IS NO SAVE TO CONTINUE."])
+        return
+    }
+    if !load_file(names[0]) {
+        message([TF("COULD NOT READ {0}.", [names[0]])])
+        return
+    }
+    enter_map(G.map, G.px, G.py)
+    if G.scene == "menu" { G.scene = "play" }
+}
+
+fn menu_pick(label) {
+    if label == "CONTINUE" {
+        continue_game()
+    } else if label == "NEW GAME" {
+        if len(list_saves()) > 0 {
+            menu_open("START OVER? THIS REPLACES YOUR SAVE.", ["START OVER", "BACK"], menu_confirm_new)
+        } else {
+            new_game()
+        }
+    } else if label == "ALL SAVES" {
+        all_saves_menu()
+    } else if label == "SETTINGS" {
+        settings_enter()
+    } else if label == "QUIT" {
+        quit()
+    }
+}
+
+// Lists every save file with its day and money. Picking one loads it.
+let SAVES_UI = {names: [], picked: ""}
+
+fn save_label(name) {
+    let day = "?"
+    let money = "?"
+    let text = read_file(name)
+    if text != nil {
+        for line in split(text, "\n") {
+            let p = split(line, "=")
+            if len(p) >= 2 && p[0] == "day" { day = p[1] }
+            if len(p) >= 2 && p[0] == "money" { money = p[1] }
+        }
+    }
+    let title = T("SAVE") + " " + name
+    if name == "save.txt" { title = "MAIN SAVE" }
+    return TF("{0}  DAY {1}  ${2}", [T(title), day, money])
+}
+
+fn all_saves_menu() {
+    SAVES_UI.names = list_saves()
+    let items = []
+    for name in SAVES_UI.names { push(items, save_label(name)) }
+    push(items, "BACK")
+    menu_open("ALL SAVES", items, all_saves_pick)
+}
+
+// A save in the list: load it, or delete it.
+fn all_saves_pick(i) {
+    if i >= len(SAVES_UI.names) { return }
+    SAVES_UI.picked = SAVES_UI.names[i]
+    menu_open(SAVES_UI.picked, ["LOAD", "DELETE", "BACK"], save_action_pick)
+}
+
+fn save_action_pick(i) {
+    let name = SAVES_UI.picked
+    if i == 0 {
+        if load_file(name) {
+            enter_map(G.map, G.px, G.py)
+            if G.scene == "menu" { G.scene = "play" }
+        } else {
+            message([TF("COULD NOT READ {0}.", [name])])
+        }
+    } else if i == 1 {
+        menu_open(TF("DELETE {0}?", [name]), ["DELETE", "CANCEL"], save_delete_pick)
+    } else {
+        all_saves_menu()
+    }
+}
+
+fn save_delete_pick(i) {
+    let name = SAVES_UI.picked
+    if i == 0 {
+        if delete_save(name) {
+            message([TF("DELETED {0}.", [name])])
+        } else {
+            message([TF("COULD NOT DELETE {0}.", [name])])
+        }
+    }
+    all_saves_menu()
+}
+
+fn menu_confirm_new(i) {
+    if i == 0 { new_game() }
+}
+
+fn menu_update() {
+    let items = menu_items()
+    if MENU.sel >= len(items) { MENU.sel = len(items) - 1 }
+    if key_pressed("down") { MENU.sel = (MENU.sel + 1) % len(items) }
+    if key_pressed("up") { MENU.sel = (MENU.sel + len(items) - 1) % len(items) }
+    if key_pressed("e") || key_pressed("enter") {
+        menu_pick(items[MENU.sel])
+    }
+}
+
+// A painted valley behind the title: sky, hills, ground and the shop, under a light tint.
+fn menu_background() {
+    let z = ZOOM
+    let horizon = SCREEN_H * 0.62
+    let p = (MENU.clock % MENU_DAY_LEN) / MENU_DAY_LEN
+    let sky = sky_at(p)
+    let night = night_amount(sky)
+    // Darkening is folded into each colour instead of drawn over the screen, which is much cheaper.
+    let d = 0.84 - night * 0.35
+
+    // Sky, in bands from the top colour down to the horizon colour.
+    let bands = 12
+    for i in 0..bands {
+        let c = mix3(sky.top, sky.low, i / bands)
+        fill_rect(0, i * horizon / bands, SCREEN_W, horizon / bands + 1, rgb(c[0] * d, c[1] * d, c[2] * d))
+    }
+
+    // Stars fade in as the sky darkens. Their places are fixed, from a simple formula.
+    let star_alpha = clamp(night * 1.4 - 0.2, 0, 1)
+    if star_alpha > 0 {
+        for i in 0..40 {
+            let sx = ((i * 73) % 97) / 97 * SCREEN_W
+            let sy = ((i * 37) % 53) / 53 * horizon * 0.8
+            fill_rect(sx, sy, 2 * z, 2 * z, rgba(255, 255, 255, star_alpha * 255))
+        }
+    }
+
+    // The sun crosses the sky by day, and the moon by night. Both follow the same arc.
+    let sun_p = (p - 0.2) / 0.6
+    if sun_p >= 0 && sun_p <= 1 {
+        let lift = sin(sun_p * 3.14159)
+        fill_rect(SCREEN_W * (0.1 + 0.8 * sun_p), horizon - lift * horizon * 0.7, 14 * z, 14 * z, rgb(255 * d, 240 * d, 180 * d))
+    }
+    let moon_p = ((p - 0.7 + 1) % 1) / 0.6
+    if moon_p >= 0 && moon_p <= 1 {
+        let lift = sin(moon_p * 3.14159)
+        fill_rect(SCREEN_W * (0.1 + 0.8 * moon_p), horizon - lift * horizon * 0.7, 10 * z, 10 * z, rgb(225 * d, 230 * d, 245 * d))
+    }
+
+    // Far hills, then near hills, drawn as thin columns.
+    let col = 4 * z
+    for i in 0..SCREEN_W / col + 1 {
+        let px = i * col
+        let far = horizon - 18 * z - sin(px / (60 * z)) * 10 * z - sin(px / (23 * z)) * 4 * z
+        fill_rect(px, far, col, SCREEN_H - far, rgb(120 * d, 170 * d, 120 * d))
+        let near = horizon - 6 * z - sin(px / (41 * z) + 1.5) * 6 * z
+        fill_rect(px, near, col, SCREEN_H - near, rgb(80 * d, 140 * d, 74 * d))
+    }
+    fill_rect(0, horizon, SCREEN_W, SCREEN_H - horizon, rgb(96 * d, 168 * d, 72 * d))
+
+    // The shop, standing on the left of the valley.
+    let bx = SCREEN_W * 0.12
+    let by = horizon - 26 * z
+    fill_rect(bx, by, 60 * z, 26 * z, rgb(232 * d, 236 * d, 242 * d))
+    for s in 0..4 { fill_rect(bx, by + s * 6 * z + 2 * z, 60 * z, 2 * z, rgb(40 * d, 110 * d, 200 * d)) }
+    fill_rect(bx - 2 * z, by - 6 * z, 64 * z, 6 * z, rgb(170 * d, 60 * d, 50 * d))
+}
+
+fn menu_draw() {
+    menu_background()
+    let title = "PC VALLEY"
+    let big = 3 * ZOOM
+    draw_text(title, (SCREEN_W - text_width(title, big)) / 2, SCREEN_H / 4, rgb(255, 220, 120), big)
+    let items = menu_items()
+    let top = SCREEN_H / 2
+    for i in 0..len(items) {
+        let y = top + i * 16 * ZOOM
+        if i == MENU.sel { fill_rect(SCREEN_W / 2 - 80 * ZOOM, y - 3 * ZOOM, 160 * ZOOM, 13 * ZOOM, rgb(70, 90, 140)) }
+        draw_text(T(items[i]), (SCREEN_W - text_width(T(items[i]), ZOOM)) / 2, y, rgb(240, 240, 240), ZOOM)
+    }
+    let hint = T("{DPAD_V}  {E}: SELECT")
+    draw_text(hint, (SCREEN_W - text_width(hint, ZOOM)) / 2, SCREEN_H - 20 * ZOOM, rgb(150, 150, 170), ZOOM)
+
+    // The version, and a marker on developer builds.
+    let label = "v" + VERSION
+    if DEV_BUILD { label = label + " DEV" }
+    draw_text(label, SCREEN_W - text_width(label, ZOOM) - 4 * ZOOM, SCREEN_H - 10 * ZOOM, rgb(200, 200, 200), ZOOM)
+}

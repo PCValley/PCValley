@@ -1,0 +1,81 @@
+// Home: furniture shop at the desk, decorating slots, and sleeping in bed.
+
+let HOUSE_COST = [800, 2000]   // price of the next size up, for levels 1 and 2
+let DESK = {actions: []}
+
+// The house size in use. MAPS.home always holds the current one.
+fn home_apply_level() {
+  MAPS["home"] = HOME_LEVELS[G.homeLevel - 1]
+}
+
+fn furniture_shop_menu() {
+  let items = []
+  let actions = []
+  // Parts are ordered from here only once the shop is at level 3. Before that, use the crate in the shop.
+  if G.shopLevel >= 3 {
+    push(items, "BUY PARTS")
+    push(actions, {kind: "parts"})
+  }
+  for id in FURN_IDS {
+    push(items, T(FURN[id].name) + "  $" + str(FURN[id].price))
+    push(actions, {kind: "furn", id: id})
+  }
+  if G.homeLevel < len(HOME_LEVELS) {
+    push(items, TF("EXPAND THE HOUSE  ${0}", [HOUSE_COST[G.homeLevel - 1]]))
+    push(actions, {kind: "expand"})
+  }
+  if G.shopLevel >= 4 && len(G.offers) > 0 {
+    push(items, TF("MANUFACTURER OFFERS ({0})", [len(G.offers)]))
+    push(actions, {kind: "offers"})
+  }
+  push(items, "CANCEL")
+  DESK.actions = actions
+  menu_open("PC AT HOME", items, desk_pick)
+}
+
+fn desk_pick(i) {
+  if i >= len(DESK.actions) { return }
+  let action = DESK.actions[i]
+  if action.kind == "parts" {
+    supplier_menu()
+  } else if action.kind == "furn" {
+    buy_furniture(action.id)
+  } else if action.kind == "expand" {
+    expand_house()
+  } else if action.kind == "offers" {
+    offers_menu()
+  }
+}
+
+fn buy_furniture(id) {
+  let f = FURN[id]
+  if G.money < f.price {
+    message([TF("NOT ENOUGH MONEY FOR {0}.", [T(f.name)])])
+    return
+  }
+  G.money -= f.price
+  sound("buy")
+  push(G.furnOwned, id)
+  message([TF("BOUGHT {0}. PRESS E ON A FLOOR TILE AT HOME TO DECORATE.", [T(f.name)])])
+}
+
+fn expand_house() {
+  let cost = HOUSE_COST[G.homeLevel - 1]
+  if G.money < cost {
+    message([TF("A BIGGER HOUSE COSTS ${0}.", [cost])])
+    return
+  }
+  G.money -= cost
+  sound("build")
+  G.homeLevel += 1
+  home_apply_level()
+  message(["YOUR HOUSE GREW. THERE IS MORE ROOM TO DECORATE."])
+}
+
+fn bed_menu() {
+    menu_open("BED", ["SLEEP UNTIL TOMORROW", "NOT YET"], bed_pick)
+}
+
+fn bed_pick(i) {
+    if i == 0 { end_day() }
+}

@@ -1,0 +1,167 @@
+// Map layouts. Each row is one line of tiles; see world.va for the legend.
+// Warps map a tile "x,y" to {map, x, y} (the spawn tile on the other side).
+// The house comes in three widths (HOME_LEVELS); the exit stays at the same tile in each.
+// The shop grows the same way (SHOP_LEVELS). Level 3 has a server rack (V) for hiring workers.
+// Level 4 is a registered business: taxes are due every 10 days (tax.va).
+
+let HOME_LEVELS = [
+    {
+        name: "HOME",
+        rows: [
+            "WWWWWWWWWWWWWW",
+            "WFYYFFFFFFFFFW",
+            "WFFFFFFFFFFBFW",
+            "WFFFFFFFFFFFFW",
+            "WFFoFFoFFoFFFW",
+            "WFFFFFFFFFFFFW",
+            "WFFoFFFFFoFoFW",
+            "WFFFFFFFFFFFFW",
+            "WWWWWWEWWWWWWW",
+        ],
+        warps: {"6,8": ["valley", 29, 6]},
+    },
+    {
+        name: "HOME",
+        rows: [
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WFYYFFFFFFFFFFFFFFFW",
+            "WFFFFFFFFFFBFFFFFFFW",
+            "WFFFFFFFFFFFFFFFFFFW",
+            "WFFoFFoFFoFFFFFFFFFW",
+            "WFFFFFFFFFFFFFFFFFFW",
+            "WFFoFFFFFoFoFFFFFFFW",
+            "WFFFFFFFFFFFFFFFFFFW",
+            "WWWWWWEWWWWWWWWWWWWW",
+        ],
+        warps: {"6,8": ["valley", 29, 6]},
+    },
+    {
+        name: "HOME",
+        rows: [
+            "WWWWWWWWWWWWWWWWWWWWWWWWWW",
+            "WFYYFFFFFFFFFFFFFFFFFFFFFW",
+            "WFFFFFFFFFFBFFFFFFFFFFFFFW",
+            "WFFFFFFFFFFFFFFFFFFFFFFFFW",
+            "WFFoFFoFFoFFFFFFFFFFFFFFFW",
+            "WFFFFFFFFFFFFFFFFFFFFFFFFW",
+            "WFFoFFFFFoFoFFFFFFFFFFFFFW",
+            "WFFFFFFFFFFFFFFFFFFFFFFFFW",
+            "WWWWWWEWWWWWWWWWWWWWWWWWWW",
+        ],
+        warps: {"6,8": ["valley", 29, 6]},
+    },
+]
+
+let SHOP_LEVELS = [
+    {
+        name: "PC VALLEY TECH",
+        rows: [
+            "WWWWWWWWWWWWWWWW",
+            "WttttttttttttttW",
+            "WSttttKKtttttQQW",
+            "WSttttttttttttQW",
+            "WSttttttttCCCtQW",
+            "WttttttttttttttW",
+            "WttttttttttttttW",
+            "WttttttttttttttW",
+            "WttttttttttttttW",
+            "WWWWWWWEWWWWWWWW",
+        ],
+        warps: {"7,9": ["valley", 7, 6]},
+    },
+    {
+        name: "PC VALLEY TECH",
+        rows: [
+            "WWWWWWWWWWWWWWWWWWWWWW",
+            "WttttttttttttttttttttW",
+            "WSttttKKtttttQQtttttQW",
+            "WSttttttttttttQtttttQW",
+            "WSttttttttCCCtQtttttQW",
+            "WtttttttttttttttttttQW",
+            "WtttttttttttttttttttQW",
+            "WtttttttttttttttttttQW",
+            "WttttttttttttttttttttW",
+            "WWWWWWWEWWWWWWWWWWWWWW",
+        ],
+        warps: {"7,9": ["valley", 7, 6]},
+    },
+    {
+        name: "PC VALLEY TECH",
+        rows: [
+            "WWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+            "WVtttttttttttttttttttttttttW",
+            "WSttttKKtttttQQtttttttttttQW",
+            "WSttttttttttttQtttttttttttQW",
+            "WSttttttttCCCtQtttttttttttQW",
+            "WtttttttttttttttttttttttttQW",
+            "WtttttttttttttttttttttttttQW",
+            "WtttttttttttttttttttttttttQW",
+            "WttttttttttttttttttttttttttW",
+            "WWWWWWWEWWWWWWWWWWWWWWWWWWWW",
+        ],
+        warps: {"7,9": ["valley", 7, 6]},
+    },
+    {
+        name: "PC VALLEY TECH",
+        rows: [
+            "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+            "WVtttttttttttttttttttttttttttttttW",
+            "WSttttKKtttttQQtttttttttttttttttQW",
+            "WSttttttttttttQtttttttttttttttttQW",
+            "WSttttttttCCCtQtttttttttttttttttQW",
+            "WtttttttttttttttttttttttttttttttQW",
+            "WtttttttttttttttttttttttttttttttQW",
+            "WtttttttttttttttttttttttttttttttQW",
+            "WttttttttttttttttttttttttttttttttW",
+            "WWWWWWWEWWWWWWWWWWWWWWWWWWWWWWWWWW",
+        ],
+        warps: {"7,9": ["valley", 7, 6]},
+    },
+]
+
+let MAPS = {
+    valley: {
+        name: "VALLEY",
+        rows: [
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TggggluuuunggggggggggggggggluuuunggggggT",
+        "TgggglmmmmngggggggggggggggglmmmmnggggggT",
+        "TgggglvvvvnggggffgggggTgggglvvvvnggggggT",
+        "TggggxxxxxxggTgggfggggggbgghhhhhhgggTfgT",
+        "TggggxxDxxxggggggggggggggfghhDhhhggggggT",
+        "TgTggggpgggggggbggluuuungggggpgggggggfgT",
+        "TggggggpgggggggggglmmmmngggggpgggggggfgT",
+        "TggggfgpfggggggggglvvvvngggggpggggggbggT",
+        "TggrgggpggbgggggbghhPhhhgggggpgggggggggT",
+        "TgggTggpgggggggggggggggggggggpggggggggTT",
+        "TggggggpppppppppppppppppppppppggggTggggT",
+        "TggggggggggggggggggggggpgggggfgggggggggT",
+        "TgggggggfggggggggZgggsswssgggggggggrgggT",
+        "TTggggggggggrggggggswwwwwwwsgggggggggggT",
+        "TggggggfgTggggggggswwwwwwwwwsgggbggggfgT",
+        "TgggggggggggggggggTwwwwwwwwwwggfgggggggT",
+        "TgggggggggggggggggswwwwwwwwwsggggggggggT",
+        "TgggbfgggggggggggggswwwwwwwsgggggrgggTgT",
+        "TgggggfggggfggrggggggsswssgggggggfgggggT",
+        "TgggggggggggTgggggggTggggggggggTgggggggT",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        ],
+        warps: {"7,5": ["shop", 7, 8], "29,5": ["home", 6, 7], "20,9": ["repair", 5, 6]},
+    },
+    shop: SHOP_LEVELS[0],
+    home: HOME_LEVELS[0],
+    repair: {
+        name: "REPAIR",
+        rows: [
+            "WWWWWWWWWWWW",
+            "WttttttttttW",
+            "WttJJJJJJttW",
+            "WttttttttttW",
+            "WttttttttttW",
+            "WttttttttttW",
+            "WttttttttttW",
+            "WWWWWEWWWWWW",
+        ],
+        warps: {"5,7": ["valley", 20, 10]},
+    },
+}

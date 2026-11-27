@@ -1,0 +1,362 @@
+// PCValley Tech: buying parts, building PCs, and serving customers.
+
+// Ids behind the menu rows that are currently open. Menus pass only an index to their handler.
+let SHOP = {ids: [], actions: []}
+
+let BUILD = {sel: 0, choice: ["", "", "", "", "", ""]}
+
+// ---- customers
+
+fn spawn_customer() {
+    let t = CUSTOMERS[random_int(0, len(CUSTOMERS) - 1)]
+    push(G.queue, {name: t.name, budget: t.budget, need: t.need, patience: t.patience, sprite: t.sprite, os: t.os})
+}
+
+// ---- supplier
+
+fn supplier_menu() {
+    let items = []
+    for id in PART_ORDER {
+        let p = PARTS[id]
+        push(items, T(p.name) + "  $" + str(p.cost))
+    }
+    push(items, "CANCEL")
+    SHOP.ids = PART_ORDER
+    menu_open("SUPPLIER: BUY PARTS", items, buy_part)
+}
+
+fn buy_part(i) {
+    if i >= len(SHOP.ids) { return }
+    let id = SHOP.ids[i]
+    let p = PARTS[id]
+    if G.money < p.cost {
+        message([TF("NOT ENOUGH MONEY FOR {0}.", [T(p.name)])])
+        return
+    }
+    G.money -= p.cost
+    sound("buy")
+    push(G.inv, id)
+    message_then([TF("BOUGHT {0} FOR ${1}.", [T(p.name), p.cost])], supplier_menu)
+}
+
+// ---- counter: serve customers and sell fish
+
+fn counter_menu() {
+    let items = []
+    let actions = []
+    if len(G.queue) > 0 {
+        push(items, TF("SERVE {0}", [T(G.queue[0].name)]))
+        push(actions, "serve")
+    }
+    if len(G.pcs) > 0 {
+        push(items, "INSTALL A DIFFERENT OS")
+        push(actions, "reimage")
+    }
+    if G.shopLevel < len(SHOP_LEVELS) {
+        push(items, TF("UPGRADE THE SHOP  ${0}", [SHOP_COST[G.shopLevel - 1]]))
+        push(actions, "upgrade")
+    }
+    if len(items) == 0 {
+        message(["NOTHING TO DO AT THE COUNTER RIGHT NOW."])
+        return
+    }
+    push(items, "CANCEL")
+    push(actions, "cancel")
+    SHOP.actions = actions
+    menu_open("COUNTER", items, counter_pick)
+}
+
+fn counter_pick(i) {
+    let action = SHOP.actions[i]
+    if action == "serve" {
+        serve_customer()
+    } else if action == "reimage" {
+        reimage_pc_menu()
+    } else if action == "upgrade" {
+        shop_upgrade()
+    }
+}
+
+// The fish stall by the pond buys whatever fish you caught.
+fn fish_stall_menu() {
+    if len(G.fish) == 0 {
+        message(["NO FISH TO SELL. TRY THE POND."])
+        return
+    }
+    let total = 0
+    for id in G.fish { total += FISH[id].value }
+    SHOP.actions = ["sell", "cancel"]
+    menu_open("FISH STALL", [TF("SELL {0} FISH FOR ${1}", [len(G.fish), total]), "CANCEL"], fish_stall_pick)
+}
+
+fn fish_stall_pick(i) {
+    if SHOP.actions[i] == "sell" {
+        sell_fish()
+    }
+}
+
+fn serve_customer() {
+    let c = G.queue[0]
+    let pick = fitting_pc(c)
+    if pick < 0 {
+        let os_text = "ANY OS"
+        if c.os != "any" { os_text = c.os }
+        message([TF("{0} WANTS {1}, SCORE {2}, UP TO ${3}.", [T(c.name), T(os_text), c.need, c.budget]),
+                 "YOU HAVE NOTHING THAT FITS."])
+        return
+    }
+    let pc = G.pcs[pick]
+    let price = price_of(pc)
+    remove_at(G.pcs, pick)
+    remove_at(G.queue, 0)
+    G.money += price
+    G.earned += price
+    sound("cash")
+    message([TF("SOLD A PC (SCORE {0}, {1}) FOR ${2}.", [pc.score, T(pc.os), price])])
+}
+
+fn sell_fish() {
+    let total = 0
+    for id in G.fish { total += FISH[id].value }
+    G.fish = []
+    G.money += total
+    G.earned += total
+    sound("cash")
+    message([TF("SOLD FISH FOR ${0}.", [total])])
+}
+
+// ---- workbench: build a PC from owned parts
+
+fn build_open() {
+    G.scene = "build"
+    BUILD.sel = 0
+    BUILD.choice = ["", "", "", "", "", ""]
+}
+
+// Options for one slot: "" (none) first, then every owned part of that kind.
+fn build_options(kind) {
+    let opts = [""]
+    for id in G.inv {
+        if PARTS[id].kind == kind { push(opts, id) }
+    }
+    return opts
+}
+
+fn cycle_slot(i, step) {
+    let opts = build_options(SLOTS[i])
+    let at = index_of(opts, BUILD.choice[i])
+    if at < 0 { at = 0 }
+    BUILD.choice[i] = opts[(at + step + len(opts)) % len(opts)]
+}
+
+fn assemble_pc() {
+    sound("build")
+    let score = 0
+    let cost = 0
+    for i in 0..len(SLOTS) {
+        let id = BUILD.choice[i]
+        if id == "" {
+            message([TF("PICK A {0} FIRST.", [T(SLOT_LABEL[SLOTS[i]])])])
+            return
+        }
+        score += PARTS[id].perf
+        cost += PARTS[id].cost
+    }
+    for id in BUILD.choice { remove_value(G.inv, id) }
+    push(G.pcs, {score: score, cost: cost, os: "Windows 11"})
+    G.taxBuilt += 1
+    BUILD.choice = ["", "", "", "", "", ""]
+    message([TF("PC ASSEMBLED. SCORE {0}. TAKE IT TO THE COUNTER.", [score])])
+}
+
+fn build_update() {
+    if key_pressed("esc") {
+        G.scene = "play"
+        return
+    }
+    let rows = len(SLOTS) + 1
+    if key_pressed("down") { BUILD.sel = (BUILD.sel + 1) % rows }
+    if key_pressed("up") { BUILD.sel = (BUILD.sel + rows - 1) % rows }
+    if BUILD.sel < len(SLOTS) {
+        if key_pressed("right") { cycle_slot(BUILD.sel, 1) }
+        if key_pressed("left") { cycle_slot(BUILD.sel, -1) }
+    }
+    if key_pressed("e") || key_pressed("enter") {
+        if BUILD.sel < len(SLOTS) {
+            cycle_slot(BUILD.sel, 1)
+        } else {
+            assemble_pc()
+        }
+    }
+}
+
+fn build_draw() {
+  let z = ZOOM
+  fill_rect(0, 0, SCREEN_W, SCREEN_H, rgb(16, 18, 28))
+  // The values start after the longest part label, so long translations never run into them.
+  let value_x = 170 * z
+  for i in 0..len(SLOTS) {
+    let label_end = 36 * z + text_width(T(SLOT_LABEL[SLOTS[i]]), z) + 16 * z
+    if label_end > value_x { value_x = label_end }
+  }
+  draw_text(T("BUILD A PC   {DPAD_H}: CHOOSE   {ESC}: LEAVE"), 12 * z, 10 * z, rgb(255, 220, 120), z)
+  let score = 0
+  let cost = 0
+  for i in 0..len(SLOTS) {
+    let y = (30 + i * 22) * z
+    let id = BUILD.choice[i]
+    if BUILD.sel == i { fill_rect(8 * z, y - 5 * z, SCREEN_W - 16 * z, 18 * z, rgb(60, 80, 130)) }
+    draw_sprite("icon_" + SLOTS[i], 16 * z, y - 3 * z, false, z)
+    draw_text(T(SLOT_LABEL[SLOTS[i]]), 36 * z, y, rgb(200, 200, 200), z)
+    if id == "" {
+      draw_text(T("< NONE >"), value_x, y, rgb(140, 140, 160), z)
+    } else {
+      draw_text("< " + T(PARTS[id].name) + " >", value_x, y, rgb(240, 240, 240), z)
+      score += PARTS[id].perf
+      cost += PARTS[id].cost
+    }
+  }
+  let assemble_y = (30 + len(SLOTS) * 22) * z
+  if BUILD.sel == len(SLOTS) { fill_rect(8 * z, assemble_y - 5 * z, SCREEN_W - 16 * z, 18 * z, rgb(60, 110, 70)) }
+  draw_text(T("ASSEMBLE PC"), 36 * z, assemble_y, rgb(160, 255, 170), z)
+
+  draw_text(TF("SCORE {0}   PARTS COST {1}", [score, money_str(cost)]), 16 * z, assemble_y + 30 * z, rgb(230, 230, 255), z)
+  draw_text(TF("PC PRICE AT COUNTER: {0}", [money_str(floor(cost * PC_MARKUP))]), 16 * z, assemble_y + 42 * z, rgb(180, 220, 180), z)
+  // The tip wraps onto more lines when it's too wide for the screen.
+  let tips = wrap_lines([T("SCORE TIPS: CPU, GPU AND RAM MATTER MOST")], SCREEN_W - 32 * z, z)
+  for i in 0..len(tips) {
+    draw_text(tips[i], 16 * z, assemble_y + (66 + i * 12) * z, rgb(140, 140, 160), z)
+  }
+}
+
+// The shop's current size. MAPS.shop always holds it.
+fn shop_apply_level() {
+    MAPS["shop"] = SHOP_LEVELS[G.shopLevel - 1]
+}
+
+// Each upgrade widens the shop and fills the new shelves.
+fn shop_upgrade() {
+    if G.shopLevel >= len(SHOP_LEVELS) { return }
+    let cost = SHOP_COST[G.shopLevel - 1]
+    if G.money < cost {
+        message([TF("A BIGGER SHOP COSTS ${0}.", [cost])])
+        return
+    }
+    G.money -= cost
+    sound("build")
+    G.shopLevel += 1
+    shop_apply_level()
+    if G.shopLevel == 3 {
+        message(["THE SHOP IS NOW A SELF-HOSTED PC SHOP.", "A SERVER RACK IS IN THE BACK. HIRE WORKERS THERE."])
+    } else if G.shopLevel == 4 {
+        message(["THE SHOP IS NOW A REGISTERED BUSINESS.", "TAXES ARE DUE EVERY 10 DAYS. MANUFACTURERS MAY SEND PREBUILTS."])
+    } else {
+        message(["THE SHELVES ARE FILLED AND THE SHOP GREW."])
+    }
+}
+
+// The server rack in the back of the level 3 shop.
+fn server_menu() {
+    let items = []
+    let actions = []
+    if G.workers < MAX_WORKERS {
+        push(items, TF("HIRE A WORKER  ${0}", [WORKER_COST]))
+        push(actions, "hire")
+    }
+    push(items, TF("WORKERS: {0} OF {1}", [G.workers, MAX_WORKERS]))
+    push(actions, "info")
+    push(items, "CANCEL")
+    push(actions, "cancel")
+    SHOP.actions = actions
+    menu_open("SERVER RACK", items, server_pick)
+}
+
+fn server_pick(i) {
+    if SHOP.actions[i] == "hire" {
+        hire_worker()
+    }
+}
+
+fn hire_worker() {
+    if G.money < WORKER_COST {
+        message([TF("A WORKER COSTS ${0}.", [WORKER_COST])])
+        return
+    }
+    G.money -= WORKER_COST
+    sound("hire")
+    G.workers += 1
+    message([TF("HIRED. WORKERS SELL FOR YOU EVERY {0} SECONDS WHILE THE SHOP IS OPEN.", [WORKER_INTERVAL])])
+}
+
+// The first waiting customer whose need and budget a finished PC meets, or -1.
+// The first PC that meets this customer's need, budget and OS, or -1.
+fn fitting_pc(c) {
+    for i in 0..len(G.pcs) {
+        let pc = G.pcs[i]
+        let os_ok = c.os == "any" || pc.os == c.os
+        if os_ok && pc.score >= c.need && price_of(pc) <= c.budget { return i }
+    }
+    return -1
+}
+
+// One worker's turn: serve the front customer if a PC fits, and sell any fish.
+// Shows a short notice instead of a message box, so the player keeps working.
+fn worker_act() {
+    if len(G.queue) > 0 {
+        let c = G.queue[0]
+        let pick = fitting_pc(c)
+        if pick >= 0 {
+            let price = price_of(G.pcs[pick])
+            remove_at(G.pcs, pick)
+            remove_at(G.queue, 0)
+            G.money += price
+            G.earned += price
+            notice(TF("A WORKER SOLD A PC TO {0} FOR ${1}.", [T(c.name), price]))
+        }
+    }
+    if len(G.fish) > 0 {
+        let total = 0
+        for id in G.fish { total += FISH[id].value }
+        G.fish = []
+        G.money += total
+        G.earned += total
+        notice(TF("A WORKER SOLD FISH FOR ${0}.", [total]))
+    }
+}
+
+fn notice(text) {
+    G.notice = text
+    G.noticeT = 4
+}
+
+// Pick a finished PC, then the OS to install on it.
+fn reimage_pc_menu() {
+    let items = []
+    for i in 0..len(G.pcs) {
+        push(items, TF("PC {0}: SCORE {1}, {2}", [i + 1, G.pcs[i].score, T(G.pcs[i].os)]))
+    }
+    push(items, "CANCEL")
+    menu_open("INSTALL AN OS", items, reimage_pc_pick)
+}
+
+fn reimage_pc_pick(i) {
+    if i >= len(G.pcs) { return }
+    SHOP.pc = i
+    let items = []
+    for os in OS_LIST { push(items, TF("INSTALL {0}  ${1}", [T(os), REIMAGE_COST])) }
+    push(items, "CANCEL")
+    menu_open("INSTALL AN OS", items, reimage_os_pick)
+}
+
+fn reimage_os_pick(i) {
+    if i >= len(OS_LIST) { return }
+    if G.money < REIMAGE_COST {
+        message([TF("INSTALLING AN OS COSTS ${0}.", [REIMAGE_COST])])
+        return
+    }
+    G.money -= REIMAGE_COST
+    sound("build")
+    G.pcs[SHOP.pc].os = OS_LIST[i]
+    message([TF("INSTALLED {0} ON THAT PC.", [T(OS_LIST[i])])])
+}
+

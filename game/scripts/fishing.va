@@ -1,0 +1,83 @@
+// Fishing mini-game, started by facing the pond and pressing E.
+// A marker sweeps back and forth; press E while it is inside the green zone to catch a fish.
+
+let FISHING = {t: 0, zone: 0.5, zoneW: 0.2, result: "PRESS E WHEN THE MARKER IS IN THE GREEN"}
+
+fn fishing_start() {
+    G.scene = "fish"
+    FISHING.t = 0
+    FISHING.zone = 0.2 + random() * 0.6
+    FISHING.result = "PRESS E WHEN THE MARKER IS IN THE GREEN"
+}
+
+fn marker() {
+    return (sin(FISHING.t * 3.0) + 1) / 2
+}
+
+// How often a fish is caught, in percent, from its weight among all fish.
+fn fish_chance(id) {
+    let total = 0
+    for other in FISH_IDS { total += FISH[other].weight }
+    return floor(FISH[id].weight * 100 / total + 0.5)
+}
+
+// Picks a fish id according to the weights in FISH.
+fn pick_fish() {
+    let total = 0
+    for id in FISH_IDS { total += FISH[id].weight }
+    let r = random() * total
+    for id in FISH_IDS {
+        r -= FISH[id].weight
+        if r < 0 { return id }
+    }
+    return FISH_IDS[0]
+}
+
+fn fishing_update(dt) {
+    FISHING.t += dt
+    if key_pressed("esc") {
+        G.scene = "play"
+        return
+    }
+    if key_pressed("e") || key_pressed("space") {
+        sound("cast")
+        if abs(marker() - FISHING.zone) <= FISHING.zoneW / 2 {
+            let id = pick_fish()
+            push(G.fish, id)
+            sound("catch")
+            FISHING.result = TF("CAUGHT A {0} (WORTH ${1}, {2}%)!", [T(FISH[id].name), FISH[id].value, fish_chance(id)])
+        } else {
+            sound("miss")
+            FISHING.result = "MISSED. TRY AGAIN."
+        }
+        FISHING.zone = 0.2 + random() * 0.6
+    }
+}
+
+fn fishing_draw() {
+  let z = ZOOM
+  let top = view_h()
+  fill_rect(0, 0, SCREEN_W, top, rgb(38, 96, 150))
+  let w = 360 * z
+  let h = 18 * z
+  let x = (SCREEN_W - w) / 2
+  let y = top / 2 - 20 * z
+  // The ripples keep clear of the bar and the text under it, so they never cross the letters.
+  for i in 0..12 {
+    let wy = (20 + i * 18) * z
+    if wy < y - 10 * z || wy > y + 76 * z {
+      fill_rect((20 + (i * 37) % 300) * z, wy, 30 * z, 2 * z, rgb(90, 150, 210))
+    }
+  }
+  draw_text(T("FISHING"), 16 * z, 12 * z, rgb(255, 255, 255), 2 * z)
+
+  fill_rect(x, y, w, h, rgb(20, 30, 40))
+  let zoneX = x + FISHING.zone * w - FISHING.zoneW * w / 2
+  fill_rect(zoneX, y, FISHING.zoneW * w, h, rgb(80, 200, 90))
+  stroke_rect(x, y, w, h, rgb(230, 230, 230))
+  let mx = x + marker() * w
+  fill_rect(mx - 2 * z, y - 6 * z, 4 * z, h + 12 * z, rgb(255, 240, 120))
+
+  draw_text(T(FISHING.result), x, y + 40 * z, rgb(240, 240, 240), z)
+  draw_text(T("{E}: CAST / REEL     {ESC}: LEAVE"), x, y + 60 * z, rgb(180, 200, 220), z)
+}

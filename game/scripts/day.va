@@ -1,0 +1,52 @@
+// The day cycle: shop hours, customer arrivals, customer patience and the end of the day.
+
+fn day_update(dt) {
+  G.clock += dt
+  if G.shopOpen && G.clock >= SHOP_LEN {
+    G.shopOpen = false
+    G.queue = []
+    message(["THE SHOP IS CLOSED FOR TODAY.", "FINISH UP, THEN SLEEP IN YOUR BED."])
+  }
+  if G.noticeT > 0 { G.noticeT -= dt }
+  if G.shopOpen && G.workers > 0 {
+    G.workerT -= dt
+    if G.workerT <= 0 {
+        G.workerT = WORKER_INTERVAL
+        for w in 0..G.workers { worker_act() }
+    }
+  }
+  if G.shopOpen { repair_update(dt) }
+  if G.shopOpen {
+    G.spawnT -= dt
+    if G.spawnT <= 0 {
+      if len(G.queue) < QUEUE_MAX { spawn_customer() }
+      G.spawnT = random_int(9, 16)
+    }
+  }
+  let keep = []
+  for c in G.queue {
+    c.patience -= dt
+    if c.patience > 0 { push(keep, c) }
+  }
+  G.queue = keep
+  if G.clock >= DAY_LEN { end_day() }
+}
+
+fn end_day() {
+  let finished = G.day
+  let earned = G.earned
+  G.day += 1
+  G.clock = 0
+  G.earned = 0
+  G.spawnT = 4
+  G.shopOpen = true
+  G.queue = []
+  G.repairs = []
+  save_game()
+  message([TF("DAY {0} IS OVER. YOU EARNED {1}.", [finished, money_str(earned)]),
+           TF("SAVED. GOOD MORNING, DAY {0}!", [G.day])])
+  if G.shopLevel >= 4 {
+    offers_tick()
+    if finished % 10 == 0 { tax_day() }
+  }
+}

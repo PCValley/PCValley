@@ -1,0 +1,404 @@
+// Walking around the valley: tiles, collisions, doors, the camera and interactions.
+//
+// Tile legend (see maps.va):
+//   g grass   f flowers   p path   s sand   w pond water (fish here)
+//   T tree    b bush      r rock   h brick wall   x shop wall   D door
+//   l/n roof ends   u/v roof slopes (upper/lower)   m roof ridge
+//   t tile floor   W wood wall   F wood floor   E exit   C counter   S supplier crate
+//   K workbench    Q shelf       Y desk       B bed       o furniture slot
+//   P boarded-up repair shop door (a door once the shop reaches level 3)   J repair counter
+
+let TILE = 16
+let SPEED = 72
+
+// Tiles you cannot walk through. Out-of-map tiles are "#" and count as blocked.
+let BLOCKED = {
+    T: true, b: true, r: true, w: true, l: true, n: true, u: true, v: true, m: true, h: true, x: true, W: true, Z: true, V: true,
+    C: true, S: true, K: true, Q: true, B: true, Y: true, P: true, J: true, "#": true,
+}
+
+let FLOOR = {
+    g: "grass", f: "flower", p: "path", s: "sand", w: "water", T: "grass", b: "grass", r: "grass",
+    Z: "grass",
+    l: "roof_left_end", n: "roof_right_end", u: "roof_mid_top", v: "roof_mid_bottom", m: "roof_ridge",
+    h: "wall_brick", x: "shop_wall", D: "path", t: "floor_tile", W: "wall_wood",
+    F: "floor_wood", E: "floor_wood", C: "floor_tile", S: "floor_tile", K: "floor_tile",
+    Q: "floor_tile", B: "floor_wood", Y: "floor_wood", o: "floor_wood", P: "grass", J: "floor_tile",
+}
+
+// Extra sprites drawn on top of a tile: [sprite, dx, dy].
+let OVERLAY = {
+    T: [["tree", -8, -16]],
+    b: [["bush", 0, 0]],
+    r: [["rock", 0, 0]],
+    D: [["door", 0, 0]],
+    E: [["door", 0, 0]],
+    C: [["counter", 0, 0]],
+    S: [["supplier", 0, 0]],
+    K: [["table", 0, 0], ["pc_tower", 4, -4]],
+    Y: [["table", 0, 0], ["pc_tower", 4, -4]],
+    Q: [["shelf", 0, 0]],
+    B: [["bed", 0, -16]],
+    Z: [["fish_stall", 0, 0]],
+    V: [["server_rack", 0, 0]],
+    P: [["planks", 0, 0]],
+    J: [["counter", 0, 0]],
+}
+
+let PROMPTS = {
+    C: "SERVE OR SELL", S: "BUY PARTS", V: "HIRE WORKERS", K: "BUILD A PC", Y: "FURNITURE SHOP",
+    B: "SLEEP", o: "DECORATE", F: "DECORATE", w: "FISH", Z: "SELL FISH", P: "BOARDED UP", J: "REPAIR JOBS",
+}
+
+fn map_now() {
+    return MAPS[G.map]
+}
+
+fn tile_at(tx, ty) {
+    let rows = map_now().rows
+    if ty < 0 || ty >= len(rows) { return "#" }
+    let row = rows[ty]
+    if tx < 0 || tx >= len(row) { return "#" }
+    let ch = row[tx]
+    // The repair shop's boarded door becomes a plain door once the shop is open.
+    if ch == "P" && repair_open() { return "D" }
+    return ch
+}
+
+// True if a 10x8 box with its top-left at (x, y) overlaps a blocked tile.
+fn blocked_at(x, y) {
+    let x0 = floor(x / TILE)
+    let x1 = floor((x + 9) / TILE)
+    let y0 = floor((y + 8) / TILE)
+    let y1 = floor((y + 15) / TILE)
+    for ty in y0..y1 + 1 {
+        for tx in x0..x1 + 1 {
+            if has(BLOCKED, tile_at(tx, ty)) { return true }
+            if furniture_solid(tx, ty) { return true }
+        }
+    }
+    return false
+}
+
+// Moves to another map. px and py are pixel positions of the sprite's top-left corner.
+fn enter_map(name, px, py) {
+    G.map = name
+    G.px = px
+    G.py = py
+    G.fx = 0
+    G.fy = 1
+}
+
+fn check_warp() {
+    let tx = floor((G.px + 8) / TILE)
+    let ty = floor((G.py + 8) / TILE)
+    let key = str(tx) + "," + str(ty)
+    let warps = map_now().warps
+    if has(warps, key) {
+        let to = warps[key]
+        enter_map(to[0], to[1] * TILE, to[2] * TILE)
+    }
+}
+
+fn front_tile() {
+    let tx = floor((G.px + 8) / TILE) + G.fx
+    let ty = floor((G.py + 8) / TILE) + G.fy
+    return {tx: tx, ty: ty, ch: tile_at(tx, ty)}
+}
+
+// Sits the player in the middle of the sofa whose top-left tile is `key`.
+// Stands the player up from the sofa, onto a free tile next to it.
+fn stand_up() {
+  G.sitting = false
+  if !has(G.furn, G.seatKey) { return }
+  let f = FURN[G.furn[G.seatKey]]
+  let parts = split(G.seatKey, ",")
+  let ox = num(parts[0])
+  let oy = num(parts[1])
+  let spots = [[ox, oy + f.h], [ox, oy - 1], [ox - 1, oy], [ox + f.w, oy]]
+  for spot in spots {
+    if !blocked_at(spot[0] * TILE, spot[1] * TILE) {
+      G.px = spot[0] * TILE
+      G.py = spot[1] * TILE
+      return
+    }
+  }
+}
+
+fn sit_on(key) {
+  G.seatKey = key
+    let f = FURN[G.furn[key]]
+    let parts = split(key, ",")
+    let ox = num(parts[0])
+    let oy = num(parts[1])
+    G.px = ox * TILE + (f.w * TILE) / 2 - TILE / 2
+    G.py = oy * TILE + (f.h * TILE) / 2 - TILE / 2 - 3
+    G.sitting = true
+    G.moving = false
+    G.walkT = 0
+}
+
+// The sofa covering tile (tx, ty) in the house, as a furniture key, or nil.
+fn sofa_at(tx, ty) {
+    if G.map != "home" { return nil }
+    let key = furn_origin(tx, ty)
+    if key == nil { return nil }
+    if FURN[G.furn[key]].sprite != "sofa" { return nil }
+    return key
+}
+
+fn world_update(dt) {
+    let dx = 0
+    let dy = 0
+    if key_down("left") || key_down("a") { dx -= 1 }
+    if key_down("right") || key_down("d") { dx += 1 }
+    if key_down("up") || key_down("w") { dy -= 1 }
+    if key_down("down") || key_down("s") { dy += 1 }
+
+    // Sitting stays put until the player starts walking again.
+    if G.sitting {
+        if dx != 0 || dy != 0 {
+            stand_up()
+        } else {
+            G.prompt = "STAND UP"
+            return
+        }
+    }
+
+    if dx != 0 {
+        G.fx = dx
+        G.fy = 0
+    }
+    if dy != 0 {
+        G.fx = 0
+        G.fy = dy
+    }
+
+    G.moving = dx != 0 || dy != 0
+    if G.moving {
+        G.walkT += dt
+    } else {
+        G.walkT = 0
+    }
+
+    let scale = SPEED * dt
+    if dx != 0 && dy != 0 { scale = scale * 0.7071 }
+    let nx = G.px + dx * scale
+    if !blocked_at(nx, G.py) { G.px = nx }
+    let ny = G.py + dy * scale
+    if !blocked_at(G.px, ny) { G.py = ny }
+
+    if dx != 0 || dy != 0 { check_warp() }
+
+    let ft = front_tile()
+    let ch = ft.ch
+    G.prompt = nil
+    if has(PROMPTS, ch) { G.prompt = PROMPTS[ch] }
+    if ch == "S" && G.shopLevel >= 3 { G.prompt = "ORDER AT HOME PC" }
+    if sofa_at(ft.tx, ft.ty) != nil { G.prompt = "SIT DOWN" }
+    if near_bed() && !has(BED_BLOCKERS, ch) { G.prompt = "SLEEP" }
+    if mars_near() { G.prompt = "FEED MARS" }
+}
+
+// True if a solid piece of furniture covers tile (tx, ty). Only the house has furniture.
+fn furniture_solid(tx, ty) {
+    if G.map != "home" { return false }
+    let origin = furn_origin(tx, ty)
+    if origin == nil { return false }
+    return FURN[G.furn[origin]].solid == true
+}
+
+// Things you act on by facing them. A bed next to you yields to these.
+let BED_BLOCKERS = {C: true, S: true, K: true, Y: true, V: true, Z: true, w: true}
+
+// True if a bed is on any of the 8 tiles around the player (the bed's 1-tile area).
+fn near_bed() {
+    let cx = floor((G.px + 8) / TILE)
+    let cy = floor((G.py + 8) / TILE)
+    for dy in -1..2 {
+        for dx in -1..2 {
+            if tile_at(cx + dx, cy + dy) == "B" { return true }
+        }
+    }
+    return false
+}
+
+// Called when the player presses E.
+fn interact() {
+    if G.sitting {
+        stand_up()
+        return
+    }
+    let t = front_tile()
+    let ch = t.ch
+    let sofa = sofa_at(t.tx, t.ty)
+    if mars_near() {
+        mars_feed()
+        return
+    }
+    if sofa != nil {
+        sit_on(sofa)
+        return
+    }
+    if near_bed() && !has(BED_BLOCKERS, ch) {
+        bed_menu()
+        return
+    }
+    if ch == "C" {
+        counter_menu()
+    } else if ch == "S" {
+        // Levels 1 and 2 buy from the crate here. From level 3, parts are ordered at the home PC.
+        if G.shopLevel < 3 {
+            supplier_menu()
+        } else {
+            message(["PARTS ARE ORDERED FROM THE PC AT HOME."])
+        }
+    } else if ch == "V" {
+        server_menu()
+    } else if ch == "K" {
+        build_open()
+    } else if ch == "Y" {
+        furniture_shop_menu()
+    } else if ch == "B" {
+        bed_menu()
+    } else if ch == "o" || ch == "F" {
+        decor_open()
+    } else if ch == "w" {
+        fishing_start()
+    } else if ch == "Z" {
+        fish_stall_menu()
+    } else if ch == "J" {
+        repair_menu()
+    } else if ch == "P" {
+        message(["BOARDED UP. THE REPAIR SHOP OPENS WHEN THE SHOP REACHES LEVEL 3."])
+    }
+}
+
+// Top-left corner of the view, in pixels, so the player stays centered when possible.
+fn camera() {
+  let m = map_now()
+  let t = TILE * ZOOM
+  let mw = len(m.rows[0]) * t
+  let mh = len(m.rows) * t
+  return [axis(G.px * ZOOM + 8 * ZOOM, mw, SCREEN_W), axis(G.py * ZOOM + 8 * ZOOM, mh, view_h())]
+}
+
+fn axis(center, size, view) {
+    if size <= view { return -floor((view - size) / 2) }
+    return clamp(center - view / 2, 0, size - view)
+}
+
+// Furniture whose bottom edge is on row ty: 1-tile-tall pieces on this row, and 2-tile-tall
+// pieces that start on the row above.
+fn draw_furniture_ending_at(tx, ty, cx, cy) {
+  // Furniture is only kept for the house, so other rooms never show it.
+  if G.map != "home" { return }
+  let t = TILE * ZOOM
+  let here = decor_key(tx, ty)
+  if has(G.furn, here) {
+    let f = FURN[G.furn[here]]
+    if f.h == 1 { draw_sprite(f.sprite, tx * t - cx, ty * t - cy, false, ZOOM, f.turns) }
+  }
+  // Candles stand on the table or shelf they're on, so they're drawn with that row.
+  if has(G.candles, here) {
+    draw_sprite(FURN[G.candles[here]].sprite, tx * t - cx, ty * t - cy, false, ZOOM)
+  }
+  let above = decor_key(tx, ty - 1)
+  if has(G.furn, above) {
+    let f = FURN[G.furn[above]]
+    if f.h == 2 { draw_sprite(f.sprite, tx * t - cx, (ty - 1) * t - cy, false, ZOOM, f.turns) }
+  }
+}
+
+fn draw_world() {
+  let t = TILE * ZOOM
+  let cam = camera()
+  let cx = cam[0]
+  let cy = cam[1]
+  let x0 = floor(cx / t)
+  let y0 = floor(cy / t)
+  let x1 = x0 + SCREEN_W / t + 2
+  let y1 = y0 + view_h() / t + 2
+
+  // Floors first, so no floor is ever drawn over a piece standing on it.
+  for ty in y0..y1 {
+    for tx in x0..x1 {
+      let base = FLOOR[tile_at(tx, ty)]
+      if base == nil { continue }
+      draw_sprite(base, tx * t - cx, ty * t - cy, false, ZOOM)
+      let carpet_key = str(tx) + "," + str(ty)
+      if G.map == "home" && has(G.carpets, carpet_key) {
+        draw_sprite(FURN[G.carpets[carpet_key]].sprite, tx * t - cx, ty * t - cy, false, ZOOM)
+      }
+    }
+  }
+
+  // Then row by row, top to bottom. Each row draws its furniture and objects, then its trees,
+  // so anything lower on screen covers what is above it, and trees stay visible.
+  for ty in y0..y1 {
+    for tx in x0..x1 {
+      let ch = tile_at(tx, ty)
+      if has(OVERLAY, ch) && ch != "T" {
+        for o in OVERLAY[ch] { draw_sprite(o[0], tx * t - cx + o[1] * ZOOM, ty * t - cy + o[2] * ZOOM, false, ZOOM) }
+      }
+      draw_furniture_ending_at(tx, ty, cx, cy)
+    }
+    for tx in x0..x1 {
+      if tile_at(tx, ty) != "T" { continue }
+      for o in OVERLAY["T"] { draw_sprite(o[0], tx * t - cx + o[1] * ZOOM, ty * t - cy + o[2] * ZOOM, false, ZOOM) }
+    }
+    // Whoever stands on this row is drawn now: trees further down cover them, and they cover
+    // anything further up.
+    draw_actors_on_row(ty, cx, cy)
+  }
+
+  if G.map == "shop" { draw_shop_queue(cx, cy) }
+}
+
+// The player and Mars, when they stand on row `ty`. They are drawn in the row order of the map,
+// so a tree in front of them covers them and they cover the trees behind.
+fn draw_actors_on_row(ty, cx, cy) {
+  if floor((G.py + 14) / TILE) == ty { draw_player(cx, cy) }
+  if mars_here() && floor(MARS.y / TILE) == ty { mars_draw(cx, cy) }
+}
+
+// The player, with a shadow on the ground. Walking bounces the sprite up and down by up to 3
+// pixels; the shadow stays under the feet.
+fn draw_player(cx, cy) {
+  let bob = 0
+  if G.moving { bob = -floor(abs(sin(G.walkT * 12)) * 3) }
+  let px = G.px * ZOOM - cx
+  let py = G.py * ZOOM - cy
+  draw_sprite("player_shadow", px, py + 12 * ZOOM, false, ZOOM)
+  // Sitting drops the body a few pixels, so it looks seated in the sofa.
+  if G.sitting { bob = 4 }
+  draw_sprite("player", px, py + bob * ZOOM, false, ZOOM)
+}
+
+
+// Waiting customers stand to the left of the counter.
+fn draw_shop_queue(cx, cy) {
+  let t = TILE * ZOOM
+  for i in 0..len(G.queue) {
+    let c = G.queue[i]
+    let sx = 8 * t - cx
+    let sy = (3 + i * 2) * t - cy
+    draw_sprite(c.sprite, sx, sy, false, ZOOM)
+    draw_text(T(c.name), sx - 6 * ZOOM, sy - 8 * ZOOM, rgb(255, 255, 255), ZOOM)
+  }
+}
+
+// Once the shop closes it is night: the outdoor valley fades to a dark tint over about 10 seconds.
+fn draw_night_overlay() {
+  if G.map != "valley" { return }
+  let amount = clamp((G.clock - SHOP_LEN) / 10, 0, 1)
+  if amount <= 0 { return }
+  fill_rect(0, 0, SCREEN_W, view_h(), rgba(0, 0, 40, amount * 150))
+}
+
+fn draw_prompt() {
+  if G.prompt == nil { return }
+  let text = "{E}: " + T(G.prompt)
+  let w = text_width(text, ZOOM)
+  draw_text(text, (SCREEN_W - w) / 2, view_h() - 14 * ZOOM, rgb(255, 240, 180), ZOOM)
+}
