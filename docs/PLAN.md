@@ -37,7 +37,7 @@ were chosen by me; change them and the plan adapts.
 ```
 PCValley/
   CMakeLists.txt
-  docs/PLAN.md, docs/VALANG.md
+  docs/PLAN.md, engine/docs/VALANG.md
   engine/src/
     main.cpp               entry point, argument parsing (--headless N out.png)
     core/Engine.*          fixed-timestep loop, owns subsystems, calls script hooks
@@ -65,7 +65,7 @@ Rule: the engine knows nothing about PCs or fishing. Anything about the game liv
 `game/scripts/` and is written in VaLang. The engine only exposes primitives
 (draw, input, file I/O, randomness, time).
 
-## 4. VaLang (summary; full reference in `docs/VALANG.md`)
+## 4. VaLang (summary; full reference in `engine/docs/VALANG.md`)
 
 - Dynamic values: `nil`, `bool`, `number` (double), `string`, `array`, `map`, `function`.
 - Statements: `let`, assignment (`= += -= *= /=`), `if/else`, `while`, `for x in a..b`,

@@ -72,7 +72,8 @@ fn settings_rows() {
     if SETT.page == "text" { return ["language", "font", "back"] }
     if SETT.page == "display" { return ["display", "back"] }
     if SETT.page == "audio" { return ["music", "sound", "meow", "back"] }
-    return ["c_text", "c_display", "c_audio", "c_controls", "back"]
+    if SETT.page == "about" { return ["a_gv", "a_gb", "a_gd", "a_ev", "a_eb", "a_ed", "back"] }
+    return ["c_text", "c_display", "c_audio", "c_controls", "c_about", "back"]
 }
 
 // Height of a settings row, in design units. The language row holds its flag, which is taller in the large font.
@@ -91,7 +92,15 @@ fn settings_label(id) {
     if id == "c_display" { return T("DISPLAY") }
     if id == "c_audio" { return T("AUDIO") }
     if id == "c_controls" { return T("CONTROLS") }
+    if id == "c_about" { return T("ABOUT") }
     if id == "back" { return T("BACK") }
+    // The About rows: the game's version, build and date, then the engine's.
+    if id == "a_gv" { return T("GAME") + " " + T("VERSION") + ":  " + GAME_VERSION }
+    if id == "a_gb" { return T("GAME") + " " + T("BUILD") + ":  " + GAME_BUILD }
+    if id == "a_gd" { return T("GAME") + " " + T("DATE") + ":  " + BUILD_DATE }
+    if id == "a_ev" { return T("ENGINE") + " " + T("VERSION") + ":  " + ENGINE_VERSION }
+    if id == "a_eb" { return T("ENGINE") + " " + T("BUILD") + ":  " + ENGINE_BUILD }
+    if id == "a_ed" { return T("ENGINE") + " " + T("DATE") + ":  " + BUILD_DATE }
     if id == "language" { return T("LANGUAGE") + ":  " + LANGUAGE_NAME[LANG.code] }
     if id == "font" {
         let font_name = T("CLASSIC")
@@ -168,11 +177,12 @@ fn settings_open(id) {
         settings_back()
     } else if id == "c_controls" {
         controls_enter()
-    } else if id == "c_text" || id == "c_display" || id == "c_audio" {
+    } else if id == "c_text" || id == "c_display" || id == "c_audio" || id == "c_about" {
         SETT.parent = SETT.sel
         if id == "c_text" { SETT.page = "text" }
         if id == "c_display" { SETT.page = "display" }
         if id == "c_audio" { SETT.page = "audio" }
+        if id == "c_about" { SETT.page = "about" }
         SETT.sel = 0
     }
 }
@@ -210,6 +220,7 @@ fn settings_title() {
     if SETT.page == "text" { return T("TEXT AND LANGUAGE") }
     if SETT.page == "display" { return T("DISPLAY") }
     if SETT.page == "audio" { return T("AUDIO") }
+    if SETT.page == "about" { return T("ABOUT") }
     return T("SETTINGS")
 }
 

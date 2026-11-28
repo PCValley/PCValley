@@ -3,7 +3,7 @@
 // Tile legend (see maps.va):
 //   g grass   f flowers   p path   s sand   w pond water (fish here)
 //   T tree    b bush      r rock   h brick wall   x shop wall   D door
-//   l/n roof ends   u/v roof slopes (upper/lower)   m roof ridge
+//   l/n roof ends   L/N roof ends with the front edge (bottom row)   u/v roof slopes (upper/lower)   m roof ridge
 //   t tile floor   W wood wall   F wood floor   E exit   C counter   S supplier crate
 //   K workbench    Q shelf       Y desk       B bed       o furniture slot
 //   P boarded-up repair shop door (a door once the shop reaches level 3)   J repair counter
@@ -13,14 +13,15 @@ let SPEED = 72
 
 // Tiles you cannot walk through. Out-of-map tiles are "#" and count as blocked.
 let BLOCKED = {
-    T: true, b: true, r: true, w: true, l: true, n: true, u: true, v: true, m: true, h: true, x: true, W: true, Z: true, V: true,
+    T: true, b: true, r: true, w: true, l: true, n: true, L: true, N: true, u: true, v: true, m: true, h: true, x: true, W: true, Z: true, V: true,
     C: true, S: true, K: true, Q: true, B: true, Y: true, P: true, J: true, "#": true,
 }
 
 let FLOOR = {
     g: "grass", f: "flower", p: "path", s: "sand", w: "water", T: "grass", b: "grass", r: "grass",
     Z: "grass",
-    l: "roof_left_end", n: "roof_right_end", u: "roof_mid_top", v: "roof_mid_bottom", m: "roof_ridge",
+    l: "roof_left_end", n: "roof_right_end", L: "roof_left_end_low", N: "roof_right_end_low",
+    u: "roof_mid_top", v: "roof_mid_bottom", m: "roof_ridge",
     h: "wall_brick", x: "shop_wall", D: "path", t: "floor_tile", W: "wall_wood",
     F: "floor_wood", E: "floor_wood", C: "floor_tile", S: "floor_tile", K: "floor_tile",
     Q: "floor_tile", B: "floor_wood", Y: "floor_wood", o: "floor_wood", P: "grass", J: "floor_tile",

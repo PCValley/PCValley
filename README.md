@@ -18,15 +18,15 @@
 
 ## About
 
-PCValley is a farming-and-shop sim. You build PCs from parts, sell them to customers, fish for
-extra money, and decorate your house. The engine is written in C++; the game itself is written in
-**VaLang**, a small scripting language (see [`docs/VALANG.md`](docs/VALANG.md)).
+PCValley is a farming-and-shop sim. It runs on CatEngine, which shows its start-up screen while the game loads. You build PCs from parts, sell them to customers, fish for
+extra money, and decorate your house. The engine, **CatEngine**, is written in C++; the game itself is written in
+**VaLang**, a small scripting language (see [`engine/docs/VALANG.md`](engine/docs/VALANG.md)).
 
 Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you caught.
 
 ## Do not pile up my issues because of AI code
 
-All files, fonts, music and assets of this game are made with Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then please leave the issues page if you are not planning to document an actual issue I (and Claude) need to fix. Issues that can't be reproduced or are only 'this is vibecoded' will be closed. If you want to test it out, I will not stop you, but if you want to hate, I will not see your issues as serious ones unless they are proven real with it documented and tested by me. AI-generated issues and PR's (in a sense where the body and head for one has been written fully by AI) will not be accepted, despite it being absurd from my side. Thanks.
+All files, fonts, music and assets of this game are made with Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then please leave the issues page if you are not planning to document an actual issue I (and Claude) need to fix. Issues that can't be reproduced or are only 'this is vibecoded' will be closed. If you want to test it out, I will not stop you, but if you want to hate, I will not take your issues seriously unless they are proven real with it documented and tested by me. AI-generated issues and PR's (in a sense where the body and head for one has been written fully by AI) will not be accepted, despite it being absurd from my side. Thanks.
 
 ## Controls
 
@@ -60,6 +60,10 @@ On Windows, plug a controller in before or after starting the game; it's picked 
 two seconds.
 
 ## Building
+
+The engine, CatEngine, lives in [`engine/`](engine/) and builds as a library with its own
+[`CMakeLists.txt`](engine/CMakeLists.txt). The game in the root folder builds against it. To build
+a different game on the engine, see [`engine/docs/REUSING.md`](engine/docs/REUSING.md).
 
 You need **CMake 3.16** or later and a **C++17** compiler.
 
@@ -140,9 +144,9 @@ The language is chosen on first launch and can be changed in Settings.
 Settings has two text sizes: **Classic** (5×7 pixels, the default) and **Large** (8×11 pixels).
 
 The large font is generated from *Noto Sans Mono Bold* by The Noto Project Authors, under the
-SIL Open Font License 1.1 ([`docs/FONT-LICENSE-OFL.txt`](docs/FONT-LICENSE-OFL.txt)). To regenerate
+SIL Open Font License 1.1 ([`engine/docs/FONT-LICENSE-OFL.txt`](engine/docs/FONT-LICENSE-OFL.txt)). To regenerate
 [`engine/src/render/LargeFont.inc`](engine/src/render/LargeFont.inc), run
-[`tools/make-large-font.py`](tools/make-large-font.py) (it needs Pillow).
+[`engine/tools/make-large-font.py`](engine/tools/make-large-font.py) (it needs Pillow).
 
 ## License
 
