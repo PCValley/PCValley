@@ -4,7 +4,7 @@ let DAY_LEN = 120        // seconds per in-game day
 let SHOP_LEN = 90        // the shop closes this many seconds into the day
 let START_MONEY = 1000
 let QUEUE_MAX = 3
-let PC_MARKUP = 1.1      // customers pay parts cost times this
+let PC_MARKUP = 1.6      // customers pay parts cost times this
 let PLAYER_NAME = "John Peak McCorny"
 
 // Screen layout. Everything is in screen pixels; ZOOM scales the art and text.
@@ -47,6 +47,8 @@ fn new_state() {
   noticeT: 0,
   taxBuilt: 0,             // PCs built in the current 10-day tax period
   taxDebt: 0,              // taxes not paid in full, carried to the next tax day
+  marsFed: 0,              // fish Mars has eaten today; three is too many
+  marsFat: 0,              // seconds left of Mars being round from overeating
   jailDays: 0,             // days left in a cell
   offers: [],              // manufacturer prebuilt offers waiting at the desk
   px: 0,
@@ -88,19 +90,40 @@ let PART_ORDER = ["cpu_b", "cpu_m", "cpu_p", "gpu_b", "gpu_m", "gpu_p", "ram_8",
 
 // A customer needs a PC with at least `need` performance and costs at most `budget`.
 let CUSTOMERS = [
-  {name: "STUDENT", budget: 420, need: 18, patience: 60, sprite: "customer_a", os: "any"},
-  {name: "OFFICE", budget: 400, need: 10, patience: 50, sprite: "customer_b", os: "Windows 11"},
-  {name: "GAMER", budget: 1100, need: 55, patience: 70, sprite: "customer_a", os: "Linux"},
-  {name: "STREAMER", budget: 1700, need: 80, patience: 60, sprite: "customer_b", os: "macOS"},
+  {name: "STUDENT", budget: 670, need: 12, patience: 60, sprite: "customer_a", os: "any"},
+  {name: "OFFICE", budget: 640, need: 8, patience: 50, sprite: "customer_b", os: "Windows 11"},
+  {name: "GAMER", budget: 1760, need: 40, patience: 70, sprite: "customer_a", os: "Linux"},
+  {name: "STREAMER", budget: 2720, need: 60, patience: 60, sprite: "customer_b", os: "macOS"},
 ]
 
 let FISH = {
-  carp: {name: "CARP", value: 8, weight: 50},
-  bass: {name: "BASS", value: 22, weight: 30},
-  trout: {name: "TROUT", value: 40, weight: 15},
-  koi: {name: "GOLDEN KOI", value: 150, weight: 5},
+  carp: {name: "CARP", value: 5, weight: 50},
+  bass: {name: "BASS", value: 15, weight: 30},
+  trout: {name: "TROUT", value: 28, weight: 15},
+  koi: {name: "GOLDEN KOI", value: 100, weight: 5},
 }
 let FISH_IDS = ["carp", "bass", "trout", "koi"]
+
+// Things that happen while a PC is built, and things customers say, picked at random for a laugh.
+let BUILD_QUIPS = [
+  "A SCREW ROLLED UNDER THE DESK. IT WILL TURN UP LATER.",
+  "THE CAT SAT ON THE PSU. IT STILL BOOTS, MOSTLY.",
+  "YOU FORGOT THE THERMAL PASTE. IT SEEMS FINE.",
+  "THE RGB LIGHTS ARE RED. NOBODY ASKED FOR RED.",
+  "YOU BLEW THE DUST OUT. IT WAS A SNEEZE, NOT A PLAN.",
+  "CABLE MANAGEMENT: THE MESS IS NOW UNDER THE BOARD.",
+  "YOU PRESS POWER AND A LITTLE SONG PLAYS.",
+  "IT RUNS. NOBODY KNOWS WHY. DON'T ASK.",
+  "YOU NAMED IT. IT IS CALLED BOB NOW.",
+]
+let SERVE_QUIPS = [
+  "I ONLY USE IT FOR SPREADSHEETS.",
+  "IS IT GOING TO EXPLODE?",
+  "MY NEPHEW SAYS THIS ONE IS THE BEST.",
+  "IT HAS A WINDOW. LIKE A FISH TANK.",
+  "I WILL TELL MY FRIENDS. PROBABLY.",
+  "IS THAT A CAT HAIR ON THE CASE?",
+]
 
 let SHOP_COST = [5000, 15000, 40000]   // price of shop levels 2, 3 and 4
 

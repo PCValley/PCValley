@@ -1,13 +1,13 @@
 // Fishing mini-game, started by facing the pond and pressing E.
 // A marker sweeps back and forth; press E while it is inside the green zone to catch a fish.
 
-let FISHING = {t: 0, zone: 0.5, zoneW: 0.2, result: "PRESS E WHEN THE MARKER IS IN THE GREEN"}
+let FISHING = {t: 0, zone: 0.5, zoneW: 0.2, result: "PRESS {E} WHEN THE MARKER IS IN THE GREEN"}
 
 fn fishing_start() {
     G.scene = "fish"
     FISHING.t = 0
     FISHING.zone = 0.2 + random() * 0.6
-    FISHING.result = "PRESS E WHEN THE MARKER IS IN THE GREEN"
+    FISHING.result = "PRESS {E} WHEN THE MARKER IS IN THE GREEN"
 }
 
 fn marker() {

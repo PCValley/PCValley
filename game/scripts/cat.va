@@ -5,6 +5,8 @@
 
 let MARS = {}
 let MARS_SPEED = 22
+// Fish in one day before Mars is overfed and goes round for a day.
+let MARS_OVERFED = 3
 
 // The meows, with how often each one is picked. Mars likes the long one best.
 let MARS_MEOWS = [
@@ -291,6 +293,7 @@ fn mars_through(st) {
 }
 
 fn mars_update(dt) {
+    if G.marsFat > 0 { G.marsFat -= dt }
     let st = MARS
     st.animT += dt
     st.timeHere += dt
@@ -388,6 +391,14 @@ fn mars_feed() {
     MARS.warpTo = nil
     MARS.say = "MRAAAOOWWWWWW"
     MARS.sayT = 2.5
+    G.marsFed += 1
+    if G.marsFed >= MARS_OVERFED {
+        // Three fish in a day is too many: he is round for the whole of the next day.
+        G.marsFed = 0
+        G.marsFat = DAY_LEN
+        message(["MARS ATE TOO MUCH. HE IS ROUND NOW.", "HE IS VERY PLEASED WITH HIMSELF."])
+        return
+    }
     message(["MARS ATE THE FISH. HE PURRS."])
 }
 
@@ -419,6 +430,11 @@ fn mars_draw(cx, cy) {
         // Walking: the two legs swap every fifth of a second.
         name = "mars_walk1"
         if floor(st.animT * 5) % 2 == 1 { name = "mars_walk2" }
+    }
+    // Overfed: he is round for a day. The round sprite replaces the usual one, except when he is asleep.
+    if G.marsFat > 0 && !sleeping {
+        name = "mars_fat"
+        h = 16
     }
     let sx = st.x * z - cx - 8 * z
     let sy = st.y * z - cy - h * z + 2 * z

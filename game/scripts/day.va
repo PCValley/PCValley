@@ -38,6 +38,7 @@ fn end_day() {
   G.day += 1
   G.clock = 0
   G.earned = 0
+  G.marsFed = 0
   G.spawnT = 4
   G.shopOpen = true
   G.queue = []

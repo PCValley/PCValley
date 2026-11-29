@@ -71,7 +71,7 @@ fn update(dt) {
     return
   }
   if G.scene == "build" {
-    build_update()
+    build_update(dt)
     return
   }
   if G.scene == "decor" {

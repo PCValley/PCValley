@@ -58,7 +58,7 @@ fn menu_items() {
 fn start_title() {
     menu_enter()
     if DEV_BUILD {
-        message(["WARNING: THIS IS A DEVELOPER BUILD.", "THINGS MIGHT BREAK.", "PRESS E TO CONTINUE."])
+        message(["WARNING: THIS IS A DEVELOPER BUILD.", "THINGS MIGHT BREAK.", "PRESS {E} TO CONTINUE."])
     }
 }
 

@@ -262,7 +262,7 @@ fn settings_draw() {
     }
 
     if SETT.restart {
-        let note = T("RESTART PCVALLEY TO APPLY")
+        let note = T("RESTART PC VALLEY TO APPLY")
         draw_text(note, (SCREEN_W - text_width(note, z)) / 2, SCREEN_H - 40 * z, rgb(255, 230, 120), z)
     }
     let hint = T("{DPAD_V}  {E}: PICK  {ESC}: BACK")

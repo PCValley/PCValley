@@ -112,7 +112,8 @@ fn serve_customer() {
     G.money += price
     G.earned += price
     sound("cash")
-    message([TF("SOLD A PC (SCORE {0}, {1}) FOR ${2}.", [pc.score, T(pc.os), price])])
+    message([TF("SOLD A PC (SCORE {0}, {1}) FOR ${2}.", [pc.score, T(pc.os), price]),
+             T(SERVE_QUIPS[random_int(0, len(SERVE_QUIPS) - 1)])])
 }
 
 fn sell_fish() {
@@ -125,108 +126,398 @@ fn sell_fish() {
     message([TF("SOLD FISH FOR ${0}.", [total])])
 }
 
-// ---- workbench: build a PC from owned parts
+// ---- workbench: build a PC by dragging parts onto the table
+//
+// The cursor moves freely over the table. E picks a part up (from your parts tray, or from the table), and E
+// again puts it down. A part only goes in a slot that fits it, and some slots need others first: a motherboard
+// needs a case, the CPU, RAM and GPU need a motherboard, and a power supply goes in the case.
 
-fn build_open() {
-    G.scene = "build"
-    BUILD.sel = 0
-    BUILD.choice = ["", "", "", "", "", ""]
+let BUILD = {cx: 240, cy: 120, hand: "", scroll: 0, scrollT: 0, note: "", choice: ["", "", "", "", "", ""]}
+
+// Every slot on the table, in the order they are drawn. Smaller slots come first, so a click inside the
+// case and on the board picks the board, and a click on the CPU picks the CPU.
+let BENCH_ZONES = [
+    {id: "power", kind: "power", x: 138, y: 32, w: 56, h: 11},
+    {id: "cpu", kind: "cpu", x: 80, y: 62, w: 30, h: 30},
+    {id: "ram", kind: "ram", x: 124, y: 62, w: 10, h: 44},
+    {id: "gpu", kind: "gpu", x: 70, y: 120, w: 100, h: 20},
+    {id: "psu", kind: "psu", x: 160, y: 180, w: 32, h: 20},
+    {id: "board", kind: "board", x: 56, y: 46, w: 128, h: 130},
+    {id: "case", kind: "case", x: 40, y: 30, w: 160, h: 170},
+]
+// Drawn from the back to the front, so the case is behind the board and the parts.
+let BENCH_DRAW = ["case", "board", "psu", "gpu", "cpu", "ram", "power"]
+// The parts tray: rows of owned parts that are not on the table, with a scroll when there are more than fit.
+let TRAY = {x: 300, y: 34, w: 172, rowH: 13, rows: 13}
+let AUTO = {x: 300, y: 208, w: 172, h: 14}
+// The sprite size each part is drawn at on the table, in design units per icon pixel.
+let BENCH_ICON = {case: 3, board: 3, cpu: 2, gpu: 1, ram: 1, psu: 1}
+
+// The part in a slot, or "" if it is empty or the id is not a slot (the power button is not).
+fn bench_slot(id) {
+    let i = index_of(SLOTS, id)
+    if i < 0 { return "" }
+    return BUILD.choice[i]
 }
 
-// Options for one slot: "" (none) first, then every owned part of that kind.
-fn build_options(kind) {
-    let opts = [""]
-    for id in G.inv {
-        if PARTS[id].kind == kind { push(opts, id) }
+fn bench_set(id, value) {
+    BUILD.choice[index_of(SLOTS, id)] = value
+}
+
+fn bench_zone(id) {
+    for z in BENCH_ZONES {
+        if z.id == id { return z }
     }
-    return opts
+    return nil
 }
 
-fn cycle_slot(i, step) {
-    let opts = build_options(SLOTS[i])
-    let at = index_of(opts, BUILD.choice[i])
-    if at < 0 { at = 0 }
-    BUILD.choice[i] = opts[(at + step + len(opts)) % len(opts)]
+fn bench_inside(z, x, y) {
+    return x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h
 }
 
-fn assemble_pc() {
-    sound("build")
-    let score = 0
-    let cost = 0
-    for i in 0..len(SLOTS) {
-        let id = BUILD.choice[i]
-        if id == "" {
-            message([TF("PICK A {0} FIRST.", [T(SLOT_LABEL[SLOTS[i]])])])
+fn bench_zone_at(x, y) {
+    for z in BENCH_ZONES {
+        if bench_inside(z, x, y) { return z }
+    }
+    return nil
+}
+
+fn bench_in_tray(x, y) {
+    return x >= TRAY.x && x < TRAY.x + TRAY.w && y >= TRAY.y && y < TRAY.y + TRAY.rowH * TRAY.rows
+}
+
+// The parts you own that are not on the table and not in your hand.
+fn bench_tray() {
+    let left = []
+    for id in G.inv { push(left, id) }
+    for id in BUILD.choice {
+        if id != "" { remove_value(left, id) }
+    }
+    if BUILD.hand != "" { remove_value(left, BUILD.hand) }
+    return left
+}
+
+// The index in bench_tray() of the row under (x, y), or -1.
+fn bench_row_index(x, y) {
+    if !bench_in_tray(x, y) { return -1 }
+    let i = BUILD.scroll + floor((y - TRAY.y) / TRAY.rowH)
+    if i < len(bench_tray()) { return i }
+    return -1
+}
+
+// Why a part can't go into a slot yet, or "" when it can.
+fn bench_needs(id) {
+    if id == "board" && bench_slot("case") == "" { return T("THE MOTHERBOARD NEEDS A CASE FIRST.") }
+    if id == "psu" && bench_slot("case") == "" { return T("THE POWER SUPPLY GOES IN A CASE.") }
+    if (id == "cpu" || id == "ram" || id == "gpu") && bench_slot("board") == "" {
+        return T("IT NEEDS A MOTHERBOARD FIRST.")
+    }
+    return ""
+}
+
+// Why a part can't come out of a slot yet, or "" when it can.
+fn bench_blockers(id) {
+    if id == "case" && (bench_slot("board") != "" || bench_slot("psu") != "") {
+        return T("TAKE THE MOTHERBOARD AND POWER SUPPLY OUT FIRST.")
+    }
+    if id == "board" && (bench_slot("cpu") != "" || bench_slot("ram") != "" || bench_slot("gpu") != "") {
+        return T("TAKE THE CPU, RAM AND GPU OUT FIRST.")
+    }
+    return ""
+}
+
+// The best part of one kind in the tray: the most performance, then the cheapest. "" if there is none.
+fn bench_best(kind) {
+    let best = ""
+    for id in bench_tray() {
+        if PARTS[id].kind != kind { continue }
+        let better = best == "" || PARTS[id].perf > PARTS[best].perf
+        let tie = best != "" && PARTS[id].perf == PARTS[best].perf && PARTS[id].cost < PARTS[best].cost
+        if better || tie { best = id }
+    }
+    return best
+}
+
+// E: pick up a part from the table or the tray, or put down the part in your hand.
+fn bench_pick() {
+    if BUILD.hand != "" {
+        bench_drop()
+        return
+    }
+    if bench_inside(AUTO, BUILD.cx, BUILD.cy) {
+        bench_auto()
+        return
+    }
+    let z = bench_zone_at(BUILD.cx, BUILD.cy)
+    if z != nil {
+        if z.id == "power" {
+            bench_power()
             return
         }
+        let id = bench_slot(z.id)
+        if id == "" { return }
+        let why = bench_blockers(z.id)
+        if why != "" {
+            BUILD.note = why
+            return
+        }
+        bench_set(z.id, "")
+        BUILD.hand = id
+        sound("pick")
+        return
+    }
+    let i = bench_row_index(BUILD.cx, BUILD.cy)
+    if i >= 0 {
+        BUILD.hand = bench_tray()[i]
+        sound("pick")
+    }
+}
+
+// E while carrying a part: put it into the slot under the cursor if it fits, else keep it in hand.
+fn bench_drop() {
+    let z = bench_zone_at(BUILD.cx, BUILD.cy)
+    if z == nil {
+        BUILD.hand = ""
+        BUILD.note = T("BACK IN THE TRAY.")
+        return
+    }
+    if z.id == "power" {
+        BUILD.note = T("DROP IT IN A SLOT FIRST.")
+        return
+    }
+    if PARTS[BUILD.hand].kind != z.kind {
+        BUILD.note = T("THAT DOESN'T FIT THERE.")
+        return
+    }
+    if bench_slot(z.id) != "" {
+        BUILD.note = T("THERE IS ALREADY A PART THERE.")
+        return
+    }
+    let why = bench_needs(z.id)
+    if why != "" {
+        BUILD.note = why
+        return
+    }
+    bench_set(z.id, BUILD.hand)
+    BUILD.note = TF("{0} IS IN.", [T(PARTS[BUILD.hand].name)])
+    BUILD.hand = ""
+    sound("build")
+}
+
+// Places the best owned part in every empty slot that can take one, in the order a builder would.
+fn bench_auto() {
+    let placed = 0
+    for id in ["case", "board", "psu", "cpu", "ram", "gpu"] {
+        if bench_slot(id) != "" { continue }
+        if bench_needs(id) != "" { continue }
+        let best = bench_best(id)
+        if best != "" {
+            bench_set(id, best)
+            placed += 1
+        }
+    }
+    if placed == 0 {
+        BUILD.note = T("NOTHING MORE TO PLACE.")
+    } else {
+        BUILD.note = TF("PLACED {0} PARTS.", [placed])
+        sound("build")
+    }
+}
+
+// The machine needs a case, a motherboard, a CPU and RAM. A power supply and a GPU are optional.
+fn bench_power() {
+    if bench_slot("case") == "" {
+        BUILD.note = T("PUT A CASE ON THE TABLE FIRST.")
+        return
+    }
+    if bench_slot("board") == "" {
+        BUILD.note = T("THE CASE NEEDS A MOTHERBOARD.")
+        return
+    }
+    if bench_slot("cpu") == "" {
+        BUILD.note = T("NO CPU. NOTHING WILL BOOT.")
+        return
+    }
+    if bench_slot("ram") == "" {
+        BUILD.note = T("NO RAM. THE SCREEN STAYS BLACK.")
+        return
+    }
+    let score = 0
+    let cost = 0
+    for id in BUILD.choice {
+        if id == "" { continue }
         score += PARTS[id].perf
         cost += PARTS[id].cost
     }
+    let no_psu = bench_slot("psu") == ""
     for id in BUILD.choice { remove_value(G.inv, id) }
     push(G.pcs, {score: score, cost: cost, os: "Windows 11"})
     G.taxBuilt += 1
     BUILD.choice = ["", "", "", "", "", ""]
-    message([TF("PC ASSEMBLED. SCORE {0}. TAKE IT TO THE COUNTER.", [score])])
+    BUILD.note = ""
+    sound("build")
+    let lines = [TF("PC ASSEMBLED. SCORE {0}. TAKE IT TO THE COUNTER.", [score]),
+                 T(BUILD_QUIPS[random_int(0, len(BUILD_QUIPS) - 1)])]
+    if no_psu { push(lines, T("NO POWER SUPPLY. THE FANS SPIN ANYWAY.")) }
+    message(lines)
 }
 
-fn build_update() {
+// The machine is ready to switch on: the four required parts are in.
+fn bench_ready() {
+    return bench_slot("case") != "" && bench_slot("board") != "" && bench_slot("cpu") != "" && bench_slot("ram") != ""
+}
+
+fn build_open() {
+    G.scene = "build"
+    BUILD.cx = 240
+    BUILD.cy = 120
+    BUILD.hand = ""
+    BUILD.scroll = 0
+    BUILD.scrollT = 0
+    BUILD.note = ""
+    BUILD.choice = ["", "", "", "", "", ""]
+}
+
+// Leaves the bench. Parts on the table go back to the tray: they were never used up until the machine boots.
+fn build_close() {
+    G.scene = "play"
+    BUILD.choice = ["", "", "", "", "", ""]
+    BUILD.hand = ""
+    BUILD.note = ""
+}
+
+fn build_update(dt) {
     if key_pressed("esc") {
-        G.scene = "play"
+        if BUILD.hand != "" {
+            BUILD.hand = ""
+            BUILD.note = T("BACK IN THE TRAY.")
+            return
+        }
+        build_close()
         return
     }
-    let rows = len(SLOTS) + 1
-    if key_pressed("down") { BUILD.sel = (BUILD.sel + 1) % rows }
-    if key_pressed("up") { BUILD.sel = (BUILD.sel + rows - 1) % rows }
-    if BUILD.sel < len(SLOTS) {
-        if key_pressed("right") { cycle_slot(BUILD.sel, 1) }
-        if key_pressed("left") { cycle_slot(BUILD.sel, -1) }
+    let speed = 170 * dt
+    if key_down("left") { BUILD.cx -= speed }
+    if key_down("right") { BUILD.cx += speed }
+    if key_down("up") { BUILD.cy -= speed }
+    if key_down("down") { BUILD.cy += speed }
+    BUILD.cx = clamp(BUILD.cx, 0, 479)
+    BUILD.cy = clamp(BUILD.cy, 0, 268)
+    // Moving the cursor to the top or bottom edge of the tray scrolls it.
+    let most = max(0, len(bench_tray()) - TRAY.rows)
+    BUILD.scrollT -= dt
+    if BUILD.scrollT <= 0 && BUILD.cx >= TRAY.x {
+        if BUILD.cy > 190 && BUILD.scroll < most {
+            BUILD.scroll += 1
+            BUILD.scrollT = 0.12
+        } else if BUILD.cy < 30 && BUILD.scroll > 0 {
+            BUILD.scroll -= 1
+            BUILD.scrollT = 0.12
+        }
     }
-    if key_pressed("e") || key_pressed("enter") {
-        if BUILD.sel < len(SLOTS) {
-            cycle_slot(BUILD.sel, 1)
-        } else {
-            assemble_pc()
+    if BUILD.scroll > most { BUILD.scroll = most }
+    if key_pressed("e") || key_pressed("enter") { bench_pick() }
+}
+
+fn bench_draw_slot(id, z) {
+    let x = z.x * ZOOM
+    let y = z.y * ZOOM
+    let w = z.w * ZOOM
+    let h = z.h * ZOOM
+    let placed = bench_slot(id) != ""
+    if id == "power" {
+        // The power button, with a light that turns green when the machine can be switched on.
+        let lit = rgb(60, 70, 60)
+        if bench_ready() { lit = rgb(120, 255, 120) }
+        fill_rect(x, y, w, h, rgb(70, 72, 82))
+        stroke_rect(x, y, w, h, rgb(200, 200, 210))
+        fill_rect(x + 3 * ZOOM, y + 3 * ZOOM, 4 * ZOOM, 4 * ZOOM, lit)
+        let label = T("POWER")
+        if text_width(label, ZOOM) <= w - 10 * ZOOM {
+            draw_text(label, x + 9 * ZOOM, y + 2 * ZOOM, rgb(240, 240, 240), ZOOM)
+        }
+        return
+    }
+    if id == "case" && placed { fill_rect(x, y, w, h, rgb(70, 74, 84)) }
+    if id == "board" && placed {
+        fill_rect(x, y, w, h, rgb(40, 110, 60))
+        fill_rect(x + 6 * ZOOM, y + 6 * ZOOM, 116 * ZOOM, ZOOM, rgb(230, 180, 60))
+        fill_rect(x + 6 * ZOOM, y + 118 * ZOOM, 116 * ZOOM, ZOOM, rgb(230, 180, 60))
+    }
+    if placed {
+        let sc = BENCH_ICON[id] * ZOOM
+        draw_sprite("icon_" + id, x + w / 2 - 6 * sc, y + h / 2 - 6 * sc, false, sc)
+    } else {
+        // An empty slot is an outline with its name, when the name fits.
+        stroke_rect(x, y, w, h, rgb(200, 190, 150))
+        let label = T(SLOT_LABEL[id])
+        if text_width(label, ZOOM) <= w - 4 * ZOOM {
+            draw_text(label, x + 2 * ZOOM, y + 2 * ZOOM, rgb(230, 220, 190), ZOOM)
         }
     }
 }
 
 fn build_draw() {
-  let z = ZOOM
-  fill_rect(0, 0, SCREEN_W, SCREEN_H, rgb(16, 18, 28))
-  // The values start after the longest part label, so long translations never run into them.
-  let value_x = 170 * z
-  for i in 0..len(SLOTS) {
-    let label_end = 36 * z + text_width(T(SLOT_LABEL[SLOTS[i]]), z) + 16 * z
-    if label_end > value_x { value_x = label_end }
-  }
-  draw_text(T("BUILD A PC   {DPAD_H}: CHOOSE   {ESC}: LEAVE"), 12 * z, 10 * z, rgb(255, 220, 120), z)
-  let score = 0
-  let cost = 0
-  for i in 0..len(SLOTS) {
-    let y = (30 + i * 22) * z
-    let id = BUILD.choice[i]
-    if BUILD.sel == i { fill_rect(8 * z, y - 5 * z, SCREEN_W - 16 * z, 18 * z, rgb(60, 80, 130)) }
-    draw_sprite("icon_" + SLOTS[i], 16 * z, y - 3 * z, false, z)
-    draw_text(T(SLOT_LABEL[SLOTS[i]]), 36 * z, y, rgb(200, 200, 200), z)
-    if id == "" {
-      draw_text(T("< NONE >"), value_x, y, rgb(140, 140, 160), z)
-    } else {
-      draw_text("< " + T(PARTS[id].name) + " >", value_x, y, rgb(240, 240, 240), z)
-      score += PARTS[id].perf
-      cost += PARTS[id].cost
-    }
-  }
-  let assemble_y = (30 + len(SLOTS) * 22) * z
-  if BUILD.sel == len(SLOTS) { fill_rect(8 * z, assemble_y - 5 * z, SCREEN_W - 16 * z, 18 * z, rgb(60, 110, 70)) }
-  draw_text(T("ASSEMBLE PC"), 36 * z, assemble_y, rgb(160, 255, 170), z)
+    let z = ZOOM
+    fill_rect(0, 0, SCREEN_W, SCREEN_H, rgb(16, 18, 28))
+    // The table, with planks.
+    fill_rect(0, 18 * z, 480 * z, 214 * z, rgb(122, 84, 52))
+    for i in 0..12 { fill_rect(0, (18 + i * 18) * z, 480 * z, z, rgb(104, 70, 42)) }
+    draw_text(T("WORKBENCH"), 8 * z, 4 * z, rgb(255, 220, 120), z)
+    for id in BENCH_DRAW { bench_draw_slot(id, bench_zone(id)) }
 
-  draw_text(TF("SCORE {0}   PARTS COST {1}", [score, money_str(cost)]), 16 * z, assemble_y + 30 * z, rgb(230, 230, 255), z)
-  draw_text(TF("PC PRICE AT COUNTER: {0}", [money_str(floor(cost * PC_MARKUP))]), 16 * z, assemble_y + 42 * z, rgb(180, 220, 180), z)
-  // The tip wraps onto more lines when it's too wide for the screen.
-  let tips = wrap_lines([T("SCORE TIPS: CPU, GPU AND RAM MATTER MOST")], SCREEN_W - 32 * z, z)
-  for i in 0..len(tips) {
-    draw_text(tips[i], 16 * z, assemble_y + (66 + i * 12) * z, rgb(140, 140, 160), z)
-  }
+    // The tray of parts.
+    fill_rect((TRAY.x - 6) * z, 20 * z, 178 * z, 186 * z, rgb(24, 28, 40))
+    stroke_rect((TRAY.x - 6) * z, 20 * z, 178 * z, 186 * z, rgb(240, 220, 150))
+    draw_text(T("YOUR PARTS"), TRAY.x * z, 22 * z, rgb(255, 220, 120), z)
+    let list = bench_tray()
+    let hover = bench_row_index(BUILD.cx, BUILD.cy)
+    for r in 0..TRAY.rows {
+        let i = BUILD.scroll + r
+        if i >= len(list) { break }
+        let id = list[i]
+        let y = TRAY.y + r * TRAY.rowH
+        if i == hover { fill_rect(TRAY.x * z, y * z, TRAY.w * z, TRAY.rowH * z, rgb(70, 90, 140)) }
+        draw_sprite("icon_" + PARTS[id].kind, (TRAY.x + 3) * z, (y + 1) * z, false, z)
+        draw_text(T(PARTS[id].name), (TRAY.x + 18) * z, (y + 2) * z, rgb(240, 240, 240), z)
+    }
+    let auto_lit = rgb(60, 80, 130)
+    if bench_inside(AUTO, BUILD.cx, BUILD.cy) { auto_lit = rgb(90, 120, 190) }
+    fill_rect(AUTO.x * z, AUTO.y * z, AUTO.w * z, AUTO.h * z, auto_lit)
+    draw_text(T("AUTO-PLACE"), (AUTO.x + 6) * z, (AUTO.y + 2) * z, rgb(230, 235, 255), z)
+
+    // The status lines at the foot of the screen.
+    let cost = 0
+    let score = 0
+    for id in BUILD.choice {
+        if id == "" { continue }
+        score += PARTS[id].perf
+        cost += PARTS[id].cost
+    }
+    fill_rect(0, 232 * z, SCREEN_W, SCREEN_H - 232 * z, rgb(16, 18, 28))
+    draw_text(BUILD.note, 8 * z, 233 * z, rgb(255, 230, 120), z)
+    draw_text(TF("SCORE {0}   PC PRICE AT COUNTER: {1}", [score, money_str(floor(cost * PC_MARKUP))]),
+              8 * z, 245 * z, rgb(180, 220, 180), z)
+    // Once the required parts are in, the bottom line says how to assemble the PC.
+    if bench_ready() {
+        draw_text(T("ALL IN. PRESS {E} ON THE POWER BUTTON TO ASSEMBLE."), 8 * z, 258 * z, rgb(160, 255, 170), z)
+    } else {
+        draw_text(T("ARROWS: MOVE   {E}: PICK UP / PUT DOWN   {ESC}: BACK"), 8 * z, 258 * z, rgb(140, 140, 160), z)
+    }
+
+    // The part in your hand follows the cursor.
+    if BUILD.hand != "" {
+        let name = T(PARTS[BUILD.hand].name)
+        let cx = BUILD.cx * z
+        let cy = BUILD.cy * z
+        fill_rect(cx + 8 * z, cy + 4 * z, text_width(name, z) + 26 * z, 14 * z, rgb(30, 36, 52))
+        stroke_rect(cx + 8 * z, cy + 4 * z, text_width(name, z) + 26 * z, 14 * z, rgb(240, 220, 150))
+        draw_sprite("icon_" + PARTS[BUILD.hand].kind, cx + 11 * z, cy + 7 * z, false, z)
+        draw_text(name, cx + 25 * z, cy + 8 * z, rgb(240, 240, 240), z)
+    }
+    // The pointer, drawn last.
+    fill_rect(BUILD.cx * z, BUILD.cy * z, 2 * z, 9 * z, rgb(255, 255, 255))
+    fill_rect(BUILD.cx * z, BUILD.cy * z, 6 * z, 2 * z, rgb(255, 255, 255))
 }
 
 // The shop's current size. MAPS.shop always holds it.

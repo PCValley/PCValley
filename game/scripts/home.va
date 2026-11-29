@@ -56,7 +56,7 @@ fn buy_furniture(id) {
   G.money -= f.price
   sound("buy")
   push(G.furnOwned, id)
-  message([TF("BOUGHT {0}. PRESS E ON A FLOOR TILE AT HOME TO DECORATE.", [T(f.name)])])
+  message([TF("BOUGHT {0}. PRESS {E} ON A FLOOR TILE AT HOME TO DECORATE.", [T(f.name)])])
 }
 
 fn expand_house() {
