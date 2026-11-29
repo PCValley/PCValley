@@ -1,0 +1,118 @@
+name: Build
+
+# Builds every platform we support whenever the code changes on main, and for pull requests.
+#   linux    Release build for Linux, with headless tests and the translation check.
+#   dev      Developer build for Linux (the on-screen debug line and the crash trace).
+#   windows  Windows package, cross-compiled on Linux by tools/package-windows.sh.
+# Xbox is not here yet: its build needs the Microsoft GDK, which runs on Windows only.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The build numbers are commit counts, so the full history is needed.
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ pkg-config libx11-dev libpng-dev libpulse-dev \
+            libwayland-dev libwayland-bin libxkbcommon-dev wayland-protocols
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+
+      - name: Check translations
+        run: python3 tools/check-translations.py
+
+      - name: Headless run (title, settings, play)
+        env:
+          HOME: ${{ runner.temp }}/home
+        run: |
+          mkdir -p "$HOME/.pcvalley"
+          printf 'lang=en\nfirstLaunchDone=1\n' > "$HOME/.pcvalley/settings.txt"
+          touch "$HOME/.pcvalley/firstLaunchDone"
+          ./build/pcvalley --headless --frames 1200 \
+            --keys "x*5,e,x*5,e,x*5,right*40,x*5,esc,x*5,e,x*5,down,x*5,e,x*5,esc,x*5,f5,x*5" \
+            --screenshot "$RUNNER_TEMP/linux-headless.png" --game game
+
+      - name: Package the Linux build
+        run: |
+          mkdir -p dist/PCValley-Linux
+          cp build/pcvalley dist/PCValley-Linux/
+          cp -r game dist/PCValley-Linux/game
+          tar -C dist -czf dist/PCValley-Linux.tar.gz PCValley-Linux
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PCValley-Linux
+          path: dist/PCValley-Linux.tar.gz
+          if-no-files-found: error
+
+  dev:
+    name: Linux developer build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ pkg-config libx11-dev libpng-dev libpulse-dev \
+            libwayland-dev libwayland-bin libxkbcommon-dev wayland-protocols
+
+      - name: Configure and build the developer version
+        run: |
+          cmake -S . -B build-dev -DCMAKE_BUILD_TYPE=Debug -DPCVALLEY_DEV_BUILD=ON
+          cmake --build build-dev --parallel
+
+      - name: Headless run
+        env:
+          HOME: ${{ runner.temp }}/home
+        run: |
+          mkdir -p "$HOME/.pcvalley"
+          ./build-dev/pcvalley --headless --frames 300 --keys "x*5,e,x*5" --game game
+
+  windows:
+    name: Windows package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake python3-venv zip
+
+      - name: Build and pack the Windows version
+        env:
+          PCVALLEY_CACHE: ${{ runner.temp }}/pcvalley-windows
+        run: sh tools/package-windows.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PCValley-Windows
+          path: dist/PCValley-Windows.zip
+          if-no-files-found: error
