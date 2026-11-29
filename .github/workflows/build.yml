@@ -145,6 +145,28 @@ jobs:
             --keys "x*5,e,x*5,e,x*5,right*40,x*5,esc,x*5,e,x*5,down,x*5,e,x*5,esc,x*5,f5,x*5" \
             --screenshot "$RUNNER_TEMP/macos-headless.png" --game game
 
+      - name: Windowed run and screenshot
+        # Starts the real window (Cocoa), waits for the title screen, and captures the screen.
+        # Continues on error: screen capture needs a permission that the runner may not grant.
+        continue-on-error: true
+        env:
+          HOME: ${{ runner.temp }}/home
+        run: |
+          ./build/pcvalley --game game > "$RUNNER_TEMP/macos-window.log" 2>&1 &
+          PID=$!
+          sleep 20
+          screencapture -x "$RUNNER_TEMP/macos-window.png" || echo "screencapture failed"
+          kill $PID 2>/dev/null || true
+          wait $PID 2>/dev/null || true
+          cat "$RUNNER_TEMP/macos-window.log" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PCValley-macOS-window
+          path: ${{ runner.temp }}/macos-window.*
+          if-no-files-found: warn
+
       - name: Package the macOS build
         run: |
           mkdir -p dist/PCValley-macOS
