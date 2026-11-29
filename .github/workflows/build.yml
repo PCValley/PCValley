@@ -4,6 +4,7 @@ name: Build
 #   linux    Release build for Linux, with headless tests and the translation check.
 #   dev      Developer build for Linux (the on-screen debug line and the crash trace).
 #   windows  Windows package, cross-compiled on Linux by tools/package-windows.sh.
+#   macos    macOS build (Cocoa window and Core Audio), with a headless run and a package.
 # Xbox is not here yet: its build needs the Microsoft GDK, which runs on Windows only.
 
 on:
@@ -115,4 +116,44 @@ jobs:
         with:
           name: PCValley-Windows
           path: dist/PCValley-Windows.zip
+          if-no-files-found: error
+
+  macos:
+    name: macOS
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install libpng
+        run: brew install libpng
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix libpng)"
+          cmake --build build --parallel
+
+      - name: Headless run (title, settings, play)
+        env:
+          HOME: ${{ runner.temp }}/home
+        run: |
+          mkdir -p "$HOME/.pcvalley"
+          printf 'lang=en\nfirstLaunchDone=1\n' > "$HOME/.pcvalley/settings.txt"
+          touch "$HOME/.pcvalley/firstLaunchDone"
+          ./build/pcvalley --headless --frames 1200 \
+            --keys "x*5,e,x*5,e,x*5,right*40,x*5,esc,x*5,e,x*5,down,x*5,e,x*5,esc,x*5,f5,x*5" \
+            --screenshot "$RUNNER_TEMP/macos-headless.png" --game game
+
+      - name: Package the macOS build
+        run: |
+          mkdir -p dist/PCValley-macOS
+          cp build/pcvalley dist/PCValley-macOS/
+          cp -r game dist/PCValley-macOS/game
+          tar -C dist -czf dist/PCValley-macOS.tar.gz PCValley-macOS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PCValley-macOS
+          path: dist/PCValley-macOS.tar.gz
           if-no-files-found: error

@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 project(PCValley LANGUAGES C CXX)
 
+# macOS windows are written in Objective-C++ (engine/src/platform/Cocoa.mm).
+if(APPLE)
+    enable_language(OBJCXX)
+endif()
+
 # The game version. Bump it here for each release. The engine's version is in engine/CMakeLists.txt.
 set(PCVALLEY_VERSION "0.1.0")
 
