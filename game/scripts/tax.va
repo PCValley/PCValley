@@ -9,6 +9,7 @@ let OFFER_BRANDS = ["NORDIC FORGE", "VEXA SYSTEMS", "TAURO LABS"]
 
 // Pays `amount`. Whatever the player can't cover becomes debt for the next tax day.
 fn pay_tax(amount) {
+    if amount > 0 { stat_add("taxPaid", 1) }
     if G.money >= amount {
         G.money -= amount
         sound("cash")

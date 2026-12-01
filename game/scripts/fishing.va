@@ -44,6 +44,8 @@ fn fishing_update(dt) {
         if abs(marker() - FISHING.zone) <= FISHING.zoneW / 2 {
             let id = pick_fish()
             push(G.fish, id)
+            stat_add("fish", 1)
+            if id == "koi" { stat_add("koi", 1) }
             sound("catch")
             FISHING.result = TF("CAUGHT A {0} (WORTH ${1}, {2}%)!", [T(FISH[id].name), FISH[id].value, fish_chance(id)])
         } else {

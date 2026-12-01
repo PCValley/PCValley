@@ -70,6 +70,7 @@ fn menu_enter() {
 // Starts a fresh game in the valley.
 fn new_game() {
     G = new_state()
+    ach_reset()
     mars_reset()
     SAVE.file = "save.txt"
     home_apply_level()

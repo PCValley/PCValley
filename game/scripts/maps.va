@@ -164,4 +164,20 @@ let MAPS = {
         ],
         warps: {"5,7": ["valley", 20, 10]},
     },
+    // The secret room under the dirt square (secret.va). Its exit goes back to the square, so the
+    // warp target here is only a placeholder.
+    secret: {
+        rows: [
+            "cccccccccccccccc",
+            "ckkkkkkkkkkkkkkc",
+            "ckkkkkkkkkkkkkkc",
+            "ckkkmeakkkkkkkkc",
+            "ckkkkkkkkkkkkkkc",
+            "ckkkkkkkkkkkkkkc",
+            "ckkkkkkkkkkkkkkc",
+            "ckkkkkkkkkkkkkkc",
+            "cccccXcccccccccc",
+        ],
+        warps: {"5,8": ["valley", 0, 0]},
+    },
 }

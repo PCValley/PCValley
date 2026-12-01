@@ -7,9 +7,15 @@ let BUILD = {sel: 0, choice: ["", "", "", "", "", ""]}
 
 // ---- customers
 
+// Most customers are new. Sometimes one of the regulars who have met Mars comes back (achievements.va).
 fn spawn_customer() {
     let t = CUSTOMERS[random_int(0, len(CUSTOMERS) - 1)]
-    push(G.queue, {name: t.name, budget: t.budget, need: t.need, patience: t.patience, sprite: t.sprite, os: t.os})
+    if len(G.regulars) > 0 && random() < 0.3 {
+        let reg = G.regulars[random_int(0, len(G.regulars) - 1)]
+        push(G.queue, {name: reg.name, budget: t.budget, need: t.need, patience: t.patience, sprite: t.sprite, os: t.os, regular: true})
+        return
+    }
+    push(G.queue, {name: t.name, budget: t.budget, need: t.need, patience: t.patience, sprite: t.sprite, os: t.os, regular: false})
 }
 
 // ---- supplier
@@ -111,6 +117,7 @@ fn serve_customer() {
     remove_at(G.queue, 0)
     G.money += price
     G.earned += price
+    stat_add("sold", 1)
     sound("cash")
     message([TF("SOLD A PC (SCORE {0}, {1}) FOR ${2}.", [pc.score, T(pc.os), price]),
              T(SERVE_QUIPS[random_int(0, len(SERVE_QUIPS) - 1)])])
@@ -350,6 +357,7 @@ fn bench_power() {
         cost += PARTS[id].cost
     }
     let no_psu = bench_slot("psu") == ""
+    if bench_slot("gpu") == "" { stat_add("noGpu", 1) }
     for id in BUILD.choice { remove_value(G.inv, id) }
     push(G.pcs, {score: score, cost: cost, os: "Windows 11"})
     G.taxBuilt += 1

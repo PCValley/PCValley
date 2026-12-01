@@ -32,6 +32,7 @@ fn owned_for_save() {
 
 fn save_game() {
   sound("save")
+  stat_add("saves", 1)
   let lines = [
     "money=" + str(G.money),
     "day=" + str(G.day),
@@ -56,6 +57,10 @@ fn save_game() {
     "mars=" + mars_text(),
     "marsFed=" + str(G.marsFed),
     "marsFat=" + str(G.marsFat),
+    "achievements=" + ach_unlocked_text(),
+    "secret=" + G.secret,
+    "stats=" + ach_counters_text(),
+    "regulars=" + regulars_text(),
   ]
   return write_file(SAVE.file, join(lines, "\n"))
 }
@@ -119,6 +124,18 @@ fn apply_save(key, value) {
     G.marsFed = num_or(value, 0)
   } else if key == "marsFat" {
     G.marsFat = num_or(value, 0)
+  } else if key == "achievements" {
+    ach_load_unlocked(value)
+  } else if key == "secret" {
+    G.secret = value
+  } else if key == "stats" {
+    ach_load_counters(value)
+  } else if key == "regulars" {
+    G.regulars = []
+    for entry in list_of(value, ";") {
+      let p = split(entry, ":")
+      push(G.regulars, {name: p[0], trust: num_or(p[1], 0)})
+    }
   } else if key == "pcs" {
     G.pcs = []
     for entry in list_of(value, ";") {
@@ -143,6 +160,10 @@ fn load_file(name) {
   SAVE.file = name
   // Saves from before Mars was saved have no position for him: he starts again in the usual place.
   mars_reset()
+  // Each save has its own achievements, stats, dug square and regulars, so none carries over from the last one.
+  ach_reset()
+  G.secret = ""
+  G.regulars = []
   for line in split(text, "\n") {
     let parts = split(line, "=")
     if len(parts) >= 2 { apply_save(parts[0], parts[1]) }
@@ -151,5 +172,7 @@ fn load_file(name) {
   home_apply_level()
   shop_apply_level()
   if G.jailDays > 0 { G.scene = "jail" }
+  // The player starts on the dirt square, if the save has one, so it doesn't drop them straight into the cave.
+  G.onSecret = true
   return true
 }

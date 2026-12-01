@@ -20,6 +20,11 @@ fn furniture_shop_menu() {
     push(items, T(FURN[id].name) + "  $" + str(FURN[id].price))
     push(actions, {kind: "furn", id: id})
   }
+  // The shovel is for sale once the first repair is done (secret.va).
+  if stat("repairs") >= 1 && stat("shovel") == 0 {
+    push(items, T(SHOVEL_NAME) + "  $" + str(SHOVEL_PRICE))
+    push(actions, {kind: "shovel"})
+  }
   if G.homeLevel < len(HOME_LEVELS) {
     push(items, TF("EXPAND THE HOUSE  ${0}", [HOUSE_COST[G.homeLevel - 1]]))
     push(actions, {kind: "expand"})
@@ -40,6 +45,8 @@ fn desk_pick(i) {
     supplier_menu()
   } else if action.kind == "furn" {
     buy_furniture(action.id)
+  } else if action.kind == "shovel" {
+    buy_shovel()
   } else if action.kind == "expand" {
     expand_house()
   } else if action.kind == "offers" {

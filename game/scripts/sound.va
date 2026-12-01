@@ -27,6 +27,17 @@ fn sound_init() {
   sfx_define("warn", [[0, 220, 110, 0.4, 0.5]])
   sfx_define("aww", [[1, 700, 500, 0.3, 0.5]])
   sfx_define("hire", [[0, 330, 330, 0.1, 0.5], [0, 440, 440, 0.1, 0.5, 0.1]])
+  sfx_define("dig", [[2, 420, 180, 0.22, 0.5], [0, 110, 70, 0.16, 0.4, 0.12]])
+  // Footsteps, one sound for each kind of ground. Short, and quieter than the effects.
+  sfx_define("step_grass", [[2, 900, 500, 0.06, 0.22]])
+  sfx_define("step_path", [[2, 1400, 700, 0.05, 0.28]])
+  sfx_define("step_sand", [[2, 2200, 1100, 0.08, 0.18]])
+  sfx_define("step_wood", [[0, 180, 120, 0.06, 0.3], [2, 2500, 1200, 0.03, 0.14]])
+  sfx_define("step_tile", [[0, 1500, 1500, 0.02, 0.2], [2, 3000, 2000, 0.03, 0.18]])
+  sfx_define("step_dirt", [[2, 700, 300, 0.07, 0.3], [0, 90, 60, 0.05, 0.3]])
+  sfx_define("step_cave", [[2, 600, 300, 0.1, 0.22]])
+  // The cave: a sound that repeats three times and dies away, so it echoes off the walls.
+  sfx_define("cave", [[2, 300, 150, 0.35, 0.5], [2, 300, 150, 0.35, 0.22, 0.5], [2, 300, 150, 0.35, 0.1, 1.0]])
 
   // Real-sounding cat meows, built from vibrato, breath and a vowel filter. Each is one of
   // Mars's meows: the long one, the two "mrow" ones, and the little trill.
@@ -42,6 +53,10 @@ fn sound_init() {
   sfx_define("cat_b", [
     [1, 480, 700, 0.3, 0.6, 0.0, 6.0, 0.05, 0.15, 700],
     [1, 700, 460, 0.55, 0.6, 0.3, 5.0, 0.05, 0.18, 450],
+  ])
+  sfx_define("cat_wa", [
+    [1, 600, 900, 0.2, 0.6, 0.0, 6.0, 0.04, 0.12, 1000],
+    [1, 900, 620, 0.25, 0.6, 0.2, 5.0, 0.04, 0.15, 700],
   ])
   sfx_define("cat_rp", [
     [1, 600, 380, 0.16, 0.6, 0.0, 30.0, 0.06, 0.25, 800],
@@ -73,6 +88,11 @@ fn sound_init() {
     [1, 0.3, ["G2", "-", "-", "-", "G3", "-", "-", "-", "A2", "-", "-", "-", "A3", "-", "-", "-",
               "C3", "-", "-", "-", "C4", "-", "-", "-", "D3", "-", "-", "-", "G2", "-", "-", "-"]],
   ])
+  // The secret room: slow and low, a few notes that sound far away.
+  music_define("cave", 60, [
+    [1, 0.18, ["D3", "-", "-", "-", "A3", "-", "-", "-", "G3", "-", "-", "-", "D3", "-", "-", "-"]],
+    [1, 0.2, ["D2", "-", "-", "-", "-", "-", "-", "-", "A2", "-", "-", "-", "-", "-", "-", "-"]],
+  ])
   music_define("home", 72, [
     [1, 0.2, ["A4", "-", "-", "-", "C5", "-", "-", "-", "B4", "-", "-", "-", "A4", "-", "-", "-",
               "G4", "-", "-", "-", "E4", "-", "-", "-", "F4", "-", "-", "-", "G4", "-", "-", "-"]],
@@ -102,6 +122,8 @@ fn meow_sound(text) {
     sound("cat_a")
   } else if text == "MROEWWW" {
     sound("cat_b")
+  } else if text == "MRWA" {
+    sound("cat_wa")
   } else {
     sound("cat_rp")
   }
@@ -114,6 +136,7 @@ fn music_update() {
     track = "valley"
     if G.map == "home" { track = "home" }
     if G.map == "shop" { track = "shop" }
+    if G.map == "secret" { track = "cave" }
   } else if G.scene == "build" {
     track = "shop"
   } else if G.scene == "decor" {

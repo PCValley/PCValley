@@ -7,6 +7,7 @@
 //   t tile floor   W wood wall   F wood floor   E exit   C counter   S supplier crate
 //   K workbench    Q shelf       Y desk       B bed       o furniture slot
 //   P boarded-up repair shop door (a door once the shop reaches level 3)   J repair counter
+//   d dug-up dirt (secret.va)   k cave floor, c cave wall, X cave exit   m/e/a the table objects in the cave
 
 let TILE = 16
 let SPEED = 72
@@ -15,6 +16,7 @@ let SPEED = 72
 let BLOCKED = {
     T: true, b: true, r: true, w: true, l: true, n: true, L: true, N: true, u: true, v: true, h: true, x: true, W: true, Z: true, V: true,
     C: true, S: true, K: true, Q: true, B: true, Y: true, P: true, J: true, "#": true,
+    c: true, m: true, e: true, a: true,
 }
 
 let FLOOR = {
@@ -25,6 +27,7 @@ let FLOOR = {
     h: "wall_brick", x: "shop_wall", D: "path", t: "floor_tile", W: "wall_wood",
     F: "floor_wood", E: "floor_wood", C: "floor_tile", S: "floor_tile", K: "floor_tile",
     Q: "floor_tile", B: "floor_wood", Y: "floor_wood", o: "floor_wood", P: "grass", J: "floor_tile",
+    d: "dirt_dug", k: "cave_floor", c: "cave_wall", m: "cave_floor", e: "cave_floor", a: "cave_floor", X: "cave_floor",
 }
 
 // Extra sprites drawn on top of a tile: [sprite, dx, dy].
@@ -44,11 +47,16 @@ let OVERLAY = {
     V: [["server_rack", 0, 0]],
     P: [["planks", 0, 0]],
     J: [["counter", 0, 0]],
+    m: [["table", 0, 0], ["companion_cube", 0, -6]],
+    e: [["table", 0, 0], ["wheatley", 0, -6]],
+    a: [["table", 0, 0], ["portal_cake", 0, -6]],
+    X: [["door", 0, 0]],
 }
 
 let PROMPTS = {
     C: "SERVE OR SELL", S: "BUY PARTS", V: "HIRE WORKERS", K: "BUILD A PC", Y: "FURNITURE SHOP",
     B: "SLEEP", o: "DECORATE", F: "DECORATE", w: "FISH", Z: "SELL FISH", P: "BOARDED UP", J: "REPAIR JOBS",
+    m: "EXAMINE", e: "EXAMINE", a: "EXAMINE",
 }
 
 fn map_now() {
@@ -63,6 +71,8 @@ fn tile_at(tx, ty) {
     let ch = row[tx]
     // The repair shop's boarded door becomes a plain door once the shop is open.
     if ch == "P" && repair_open() { return "D" }
+    // The square the shovel dug up is dirt.
+    if G.map == "valley" && G.secret == str(tx) + "," + str(ty) { return "d" }
     return ch
 }
 
@@ -95,6 +105,18 @@ fn check_warp() {
     let ty = floor((G.py + 8) / TILE)
     let key = str(tx) + "," + str(ty)
     let warps = map_now().warps
+    // In the secret room, the exit takes the player back up to the dirt square.
+    if G.map == "secret" {
+        if has(warps, key) { leave_secret() }
+        return
+    }
+    // Stepping onto the dirt square goes down into the secret room. Standing on it after coming up doesn't.
+    let on_secret = G.map == "valley" && G.secret == key
+    if on_secret && !G.onSecret {
+        enter_secret()
+        return
+    }
+    G.onSecret = on_secret
     if has(warps, key) {
         let to = warps[key]
         enter_map(to[0], to[1] * TILE, to[2] * TILE)
@@ -190,6 +212,7 @@ fn world_update(dt) {
     if !blocked_at(G.px, ny) { G.py = ny }
 
     if dx != 0 || dy != 0 { check_warp() }
+    footstep(dt)
 
     let ft = front_tile()
     let ch = ft.ch
@@ -198,7 +221,27 @@ fn world_update(dt) {
     if ch == "S" && G.shopLevel >= 3 { G.prompt = "ORDER AT HOME PC" }
     if sofa_at(ft.tx, ft.ty) != nil { G.prompt = "SIT DOWN" }
     if near_bed() && !has(BED_BLOCKERS, ch) { G.prompt = "SLEEP" }
+    if can_dig() && G.prompt == nil { G.prompt = "DIG" }
     if mars_near() { G.prompt = "FEED MARS" }
+}
+
+// Footsteps: the sound depends on the floor under the feet. A step every third of a second while walking.
+let STEP_SOUND = {
+    grass: "step_grass", flower: "step_grass", path: "step_path", sand: "step_sand", floor_wood: "step_wood",
+    floor_tile: "step_tile", dirt_dug: "step_dirt", cave_floor: "step_cave",
+}
+
+fn footstep(dt) {
+    // Standing still resets the timer to the step interval, so the first step of a walk sounds at once.
+    if !G.moving || G.sitting {
+        G.stepT = 0.32
+        return
+    }
+    G.stepT += dt
+    if G.stepT < 0.32 { return }
+    G.stepT = 0
+    let base = FLOOR[tile_at(floor((G.px + 8) / TILE), floor((G.py + 12) / TILE))]
+    if base != nil && has(STEP_SOUND, base) { sound(STEP_SOUND[base]) }
 }
 
 // True if a solid piece of furniture covers tile (tx, ty). Only the house has furniture.
@@ -272,6 +315,10 @@ fn interact() {
         repair_menu()
     } else if ch == "P" {
         message(["BOARDED UP. THE REPAIR SHOP OPENS WHEN THE SHOP REACHES LEVEL 3."])
+    } else if ch == "m" || ch == "e" || ch == "a" {
+        examine(ch)
+    } else if can_dig() {
+        dig_square()
     }
 }
 

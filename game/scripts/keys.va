@@ -2,11 +2,11 @@
 // physical key for each action on the Controls screen, and the engine maps keys to actions (key_bind).
 
 // The actions, in the order the Controls screen lists them. Each name is also the default key.
-let KEY_ACTIONS = ["up", "down", "left", "right", "e", "esc", "f5", "q", "r"]
-let KEY_NAME = {up: "UP", down: "DOWN", left: "LEFT", right: "RIGHT", e: "INTERACT", esc: "MENU", f5: "SAVE", q: "ROTATE LEFT", r: "ROTATE RIGHT"}
+let KEY_ACTIONS = ["up", "down", "left", "right", "e", "esc", "f5", "q", "r", "l"]
+let KEY_NAME = {up: "UP", down: "DOWN", left: "LEFT", right: "RIGHT", e: "INTERACT", esc: "MENU", f5: "SAVE", q: "ROTATE LEFT", r: "ROTATE RIGHT", l: "ACHIEVEMENTS"}
 // Keys that can't be chosen: F11 is fullscreen, and Enter confirms in every menu.
 let KEY_RESERVED = ["f11", "enter"]
-// The Controls screen: rows 0-8 are the actions, then RESET KEYS and BACK.
+// The Controls screen: one row per action, then RESET KEYS and BACK.
 let CTRL = {sel: 0, waiting: false, note: ""}
 
 // Applies the saved keys. Runs at start-up, before any screen reads a key.
@@ -38,6 +38,11 @@ fn key_reset() {
     settings_save()
 }
 
+// Rows on the Controls screen: the actions, then RESET KEYS and BACK.
+fn controls_rows() {
+    return len(KEY_ACTIONS) + 2
+}
+
 fn controls_enter() {
     G.scene = "controls"
     CTRL.sel = 0
@@ -65,13 +70,15 @@ fn controls_update() {
         G.scene = "settings"
         return
     }
-    if key_pressed("up") { CTRL.sel = (CTRL.sel + 10) % 11 }
-    if key_pressed("down") { CTRL.sel = (CTRL.sel + 1) % 11 }
+    let rows = controls_rows()
+    let n = len(KEY_ACTIONS)
+    if key_pressed("up") { CTRL.sel = (CTRL.sel + rows - 1) % rows }
+    if key_pressed("down") { CTRL.sel = (CTRL.sel + 1) % rows }
     if key_pressed("e") || key_pressed("enter") {
-        if CTRL.sel < 9 {
+        if CTRL.sel < n {
             CTRL.waiting = true
             CTRL.note = ""
-        } else if CTRL.sel == 9 {
+        } else if CTRL.sel == n {
             key_reset()
             CTRL.note = T("KEYS RESET.")
         } else {
@@ -87,19 +94,21 @@ fn controls_draw() {
     draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 7, rgb(255, 220, 120), 2 * z)
 
     let x = SCREEN_W / 2 - 150 * z
-    let top = SCREEN_H / 2 - 58 * z
+    let rows = controls_rows()
+    let n = len(KEY_ACTIONS)
+    let top = SCREEN_H / 2 - 62 * z
     // The same panel as the other settings screens sits behind the rows, 8 units from the selected box.
-    panel(SCREEN_W / 2 - 166 * z, top - 12 * z, 332 * z, 162 * z)
-    for i in 0..11 {
+    panel(SCREEN_W / 2 - 166 * z, top - 12 * z, 332 * z, (rows * 13 + 6) * z)
+    for i in 0..rows {
         let y = top + i * 13 * z
         if CTRL.sel == i { fill_rect(x - 8 * z, y - 3 * z, 316 * z, 13 * z, rgb(70, 90, 140)) }
-        if i < 9 {
+        if i < n {
             let action = KEY_ACTIONS[i]
             draw_text(T(KEY_NAME[action]), x, y, rgb(240, 240, 240), z)
             let shown = key_binding(action)
             if CTRL.waiting && CTRL.sel == i { shown = "?" }
             draw_text(shown, x + 200 * z, y, rgb(255, 230, 120), z)
-        } else if i == 9 {
+        } else if i == n {
             draw_text(T("RESET KEYS"), x, y, rgb(240, 240, 240), z)
         } else {
             draw_text(T("BACK"), x, y, rgb(240, 240, 240), z)

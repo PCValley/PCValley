@@ -58,6 +58,7 @@ fn repair_pick(i) {
     G.money += job.fee
     sound("cash")
     G.earned += job.fee
+    stat_add("repairs", 1)
     remove_at(G.repairs, i)
     message([TF("REPAIRED: {0}. PAID {1}.", [T(job.device), money_str(job.fee)])])
 }

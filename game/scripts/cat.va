@@ -240,6 +240,7 @@ fn mars_meow(st) {
 fn mars_greet(st) {
     if st.map != "shop" || len(G.queue) == 0 { return }
     st.customer = G.queue[0]
+    make_regular(st.customer)
     st.afterBed = false
     mars_go(st, 8 * TILE + TILE / 2, 4 * TILE + TILE / 2)
     st.greeting = true
@@ -258,23 +259,30 @@ fn mars_fetch_shop(st) {
     }
 }
 
-// The customer's reaction after Mars rubbed against them: a treat, a pet, an "aww", or nothing.
+// The customer's reaction after Mars rubbed against them. The meow MRWA is a sign of trust, and it
+// counts for the customer. Customers who trust him enough start to feed him on their own; the others
+// pet him, give him a treat, or ignore him.
 fn mars_react(st) {
     let c = st.customer
     st.customer = nil
     if c == nil { return }
     if G.map != "shop" { return }
+    st.say = "MRWA"
+    st.sayT = 2.2
+    meow_sound("MRWA")
+    trust_add(c.name, 2)
     let r = random()
-    if r < 0.3 {
+    if regular_trust(c.name) >= 10 && r < 0.4 {
+        stat_add("selfFed", 1)
+        mars_eat([TF("{0} FEEDS MARS HIMSELF.", [T(c.name)])])
+    } else if r < 0.7 {
+        trust_add(c.name, 1)
+        message([TF("{0} PETS MARS.", [T(c.name)])])
+    } else if r < 0.9 {
+        sound("chomp")
         st.say = "MRAAAOOWWWWWW"
         st.sayT = 2.5
-        sound("chomp")
         message([TF("{0} GIVES MARS A TREAT.", [T(c.name)])])
-    } else if r < 0.6 {
-        message([TF("{0} PETS MARS.", [T(c.name)])])
-    } else if r < 0.85 {
-        sound("aww")
-        message([TF("{0} SAYS: AWW.", [T(c.name)])])
     }
 }
 
@@ -363,8 +371,10 @@ fn mars_update(dt) {
         st.timer -= dt
         if st.timer <= 0 {
             mars_react(st)
-            st.mode = "rest"
-            st.timer = 1
+            if st.mode == "rub" {
+                st.mode = "rest"
+                st.timer = 1
+            }
         }
     }
 }
@@ -377,14 +387,52 @@ fn mars_near() {
     return dx * dx + dy * dy <= 26 * 26
 }
 
-// Feeds Mars one of the fish in the bag. He eats it, then purrs.
+// E next to Mars: a customer rubbing against him is asked to feed him; otherwise the player feeds him.
 fn mars_feed() {
+    if MARS.mode == "rub" && MARS.customer != nil {
+        ask_customer_menu()
+        return
+    }
+    mars_feed_self()
+}
+
+// The player feeds Mars one of the fish in the bag.
+fn mars_feed_self() {
     if len(G.fish) == 0 {
         message(["MARS LOOKS HOPEFUL. YOU HAVE NO FISH."])
         return
     }
     remove_at(G.fish, 0)
     sound("chomp")
+    mars_eat(["MARS ATE THE FISH. HE PURRS."])
+}
+
+fn ask_customer_menu() {
+    menu_open(TF("ASK {0} TO FEED MARS?", [T(MARS.customer.name)]), ["GIVE 1 FISH", "FEED MARS YOURSELF", "CANCEL"], ask_customer_pick)
+}
+
+// Giving a fish to the customer: they feed Mars, and that is worth 5 trust.
+fn ask_customer_pick(i) {
+    if i == 1 {
+        mars_feed_self()
+        return
+    }
+    if i != 0 { return }
+    let c = MARS.customer
+    if c == nil || MARS.mode != "rub" { return }
+    if len(G.fish) == 0 {
+        message(["YOU HAVE NO FISH TO GIVE."])
+        return
+    }
+    remove_at(G.fish, 0)
+    sound("chomp")
+    trust_add(c.name, 5)
+    mars_eat([TF("{0} FEEDS MARS. HE PURRS.", [T(c.name)])])
+}
+
+// Mars eats, and purrs. Three meals in a day is too many: he goes round for the whole of the next day.
+fn mars_eat(lines) {
+    MARS.customer = nil
     MARS.mode = "eat"
     MARS.timer = 2.5
     MARS.onBed = false
@@ -393,13 +441,13 @@ fn mars_feed() {
     MARS.sayT = 2.5
     G.marsFed += 1
     if G.marsFed >= MARS_OVERFED {
-        // Three fish in a day is too many: he is round for the whole of the next day.
         G.marsFed = 0
         G.marsFat = DAY_LEN
+        stat_add("marsRounds", 1)
         message(["MARS ATE TOO MUCH. HE IS ROUND NOW.", "HE IS VERY PLEASED WITH HIMSELF."])
         return
     }
-    message(["MARS ATE THE FISH. HE PURRS."])
+    message(lines)
 }
 
 // "map:x:y" for the save file.

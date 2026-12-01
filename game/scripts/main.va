@@ -18,11 +18,14 @@ import "language.va"
 import "settings.va"
 import "sound.va"
 import "keys.va"
+import "secret.va"
+import "achievements.va"
 
 fn init() {
   sound_init()
   sound_apply()
   keys_apply()
+  ach_setup()
   LANG.code = setting_get("lang", "en")
   font_set(setting_get("font", "classic"))
   // A language that's no longer offered (such as an older setting) falls back to English.
@@ -38,6 +41,7 @@ fn init() {
 fn update(dt) {
   // The title screen's day-night cycle runs even while a message is open.
   MENU.clock += dt
+  ach_tick(dt)
   // Music follows the place, and the keys make their small sounds where they move through menus.
   music_update()
   if ui_busy() || G.scene != "play" {
@@ -84,6 +88,14 @@ fn update(dt) {
   }
   if G.scene == "controls" {
     controls_update()
+    return
+  }
+  if G.scene == "achievements" {
+    ach_update()
+    return
+  }
+  if key_pressed("l") && G.scene == "play" {
+    ach_open()
     return
   }
   if key_pressed("esc") {
@@ -148,12 +160,15 @@ fn draw() {
     jail_draw()
   } else if G.scene == "controls" {
     controls_draw()
+  } else if G.scene == "achievements" {
+    ach_draw()
   } else {
     draw_world()
     draw_night_overlay()
     draw_prompt()
     draw_hud()
   }
+  ach_toast_draw()
   ui_draw()
   if DEV_BUILD { dev_overlay() }
 }

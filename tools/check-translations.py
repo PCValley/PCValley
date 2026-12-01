@@ -29,7 +29,7 @@ RENDER = os.path.join(ROOT, "engine", "src", "render")
 # Text in the scripts that is not shown to the player: meows, map art, product and company names, tags.
 # Each one is kept in English in every language on purpose (see the translation notes).
 NOT_TRANSLATED = {
-    "MRRP", "MRAOWWW", "MROEWWW", "MRAAAOOWWWWWW", "macOS", "Windows", "WINDOWS", "DEV ", " DEV",
+    "MRRP", "MRAOWWW", "MROEWWW", "MRAAAOOWWWWWW", "MRWA", "macOS", "Windows", "WINDOWS", "DEV ", " DEV",
     "PC VALLEY", "PC VALLEY TECH", "NORDIC FORGE", "VEXA SYSTEMS", "TAURO LABS",
 }
 MAP_ART = re.compile(r"^[WFTtSCKQVBYPJLhoOZgwsrEXVp ]+$")

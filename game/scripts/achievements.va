@@ -1,0 +1,240 @@
+// The achievements of PCValley: the list, its icons, the banner for a new one, and the screen (L).
+// The engine keeps the counters and the unlocks, and saves them with each save file (see docs/REUSING.md).
+// Each achievement unlocks when its counter reaches the number it needs.
+
+let ACH = {sel: 0, top: 0, back: "play", toast: nil}
+let ACH_VISIBLE = 7
+
+// A pixel icon is 8 rows of 8 characters: "." is empty, the other letters are colours (see ach_color).
+// Each achievement: its id, name, description, the counter it reads (key), and the value it needs.
+let ACH_LIST = [
+    {id: "hello", name: "HELLO, WORLD", desc: "SELL YOUR FIRST PC.", key: "sold", need: 1,
+     icon: [".kkkkkk.", "kbbbbbbk", "kbcbbbbk", "kbbbbbbk", "kkkkkkkk", "...kk...", "..kkkk..", "........"]},
+    {id: "money", name: "SHOW ME THE MONEY", desc: "EARN $1000 IN TOTAL.", key: "earned", need: 1000,
+     icon: ["..yyyy..", ".yyyyyy.", "yyoyyyyy", "yyyyyyoy", ".yyyyyy.", "..yyyy..", "........", "........"]},
+    {id: "looking", name: "HERE'S LOOKING AT YOU, KID", desc: "SELL 50 PCS.", key: "sold", need: 50,
+     icon: [".rr..rr.", "rrwrrrrr", "rrrrrrrr", ".rrrrrr.", "..rrrr..", "...rr...", "........", "........"]},
+    {id: "infinity", name: "TO INFINITY AND BEYOND", desc: "SELL 100 PCS.", key: "sold", need: 100,
+     icon: ["...yy...", "...yy...", "yyyyyyyy", ".yyyyyy.", "..yyyy..", ".yy..yy.", "yy....yy", "........"]},
+    {id: "restart", name: "TURN IT OFF AND ON AGAIN", desc: "FIX YOUR FIRST BROKEN PC.", key: "repairs", need: 1,
+     icon: ["...gg...", "..g..g..", ".g....g.", ".g....g.", ".g....g.", ".g....g.", "..gggg..", "........"]},
+    {id: "takethis", name: "TAKE THIS", desc: "BUY THE SHOVEL.", key: "shovel", need: 1,
+     icon: ["......ws", ".....ws.", "....ws..", "nn.ws...", "nnws....", "nn......", "........", "........"]},
+    {id: "breakfast", name: "SECOND BREAKFAST", desc: "MAKE MARS ROUND FOR THE FIRST TIME.", key: "marsRounds", need: 1,
+     icon: ["..wwwww.", ".wwwwwww", "wwwwwwww", ".nnnnnn.", "..nnnn..", "........", "........", "........"]},
+    {id: "corner", name: "NOBODY PUTS MARS IN A CORNER", desc: "MAKE MARS ROUND THREE TIMES.", key: "marsRounds", need: 3,
+     icon: ["kkkkkkkk", "k......k", "k.ooo..k", "k.oooo.k", "k.oooo.k", "k.ooo..k", "k......k", "kkkkkkkk"]},
+    {id: "attacks", name: "MARS ATTACKS!", desc: "A CUSTOMER FEEDS MARS ON THEIR OWN.", key: "selfFed", need: 1,
+     icon: ["n......n", "nn....nn", "nnnnnnnn", "nwnnnnwn", "nnnnnnnn", "n.nnnn.n", "..nnnn..", "........"]},
+    {id: "bigfish", name: "BIG FISH", desc: "CATCH A GOLDEN KOI.", key: "koi", need: 1,
+     icon: ["........", "...yyy..", ".yyyyyyy", "yyyyyyyy", ".yyyyyyy", "...yyy..", "........", "........"]},
+    {id: "gone", name: "GONE FISHING", desc: "CATCH 50 FISH.", key: "fish", need: 50,
+     icon: ["......s.", ".....s..", "....s...", "....s...", "....s...", "...s....", "...s....", "........"]},
+    {id: "taxes", name: "DEATH AND TAXES", desc: "PAY A TAX BILL.", key: "taxPaid", need: 1,
+     icon: ["kkkkkkkk", "kwwwwwwk", "kwkkkkwk", "kwkrrkwk", "kwkkkkwk", "kwwwwwwk", "kkkkkkkk", "........"]},
+    {id: "cake", name: "THE CAKE IS A LIE", desc: "FIND THE SECRET ROOM.", key: "secret", need: 1,
+     icon: ["...p....", "..pppp..", "pppppppp", "wwwwwwww", "nnnnnnnn", "nnnnnnnn", "........", "........"]},
+    {id: "spoon", name: "THERE IS NO SPOON", desc: "BUILD A PC WITH NO GPU.", key: "noGpu", need: 1,
+     icon: ["..ss....", ".s..s...", "..ss....", "...s....", "...s....", "...s....", "...s....", "........"]},
+    {id: "ship", name: "SHIP IT", desc: "REACH DAY 8.", key: "day", need: 8,
+     icon: ["....w...", "...www..", "..wwwww.", "..wwwww.", "..bbbbb.", ".bb.bb.b", "bb.....b", "........"]},
+    {id: "save", name: "SAVE EARLY, SAVE OFTEN", desc: "SAVE THE GAME 20 TIMES.", key: "saves", need: 20,
+     icon: ["kkkkkkk.", "kwwwwwk.", "kwwwwwk.", "kkkkkkk.", "k.yyyy.k", "k.yyyy.k", "kkkkkkkk", "........"]},
+]
+
+// ---- counters, kept by the engine
+
+// The value of a counter. Reads 0 until the game first adds to it.
+fn stat(key) {
+    return ach_get(key)
+}
+
+fn stat_add(key, n) {
+    ach_add(key, n)
+}
+
+// Registers the list with the engine. Runs once at start-up.
+fn ach_setup() {
+    for a in ACH_LIST { ach_define(a.id, a.key, a.need) }
+}
+
+// The achievement with this id, or nil.
+fn ach_find(id) {
+    for a in ACH_LIST {
+        if a.id == id { return a }
+    }
+    return nil
+}
+
+// Runs every update. The day and the money are counters too, so they are set first, then the engine unlocks
+// whatever has reached its number, and each new one gets a banner.
+fn ach_tick(dt) {
+    ach_set("day", G.day)
+    ach_set("earned", G.earned)
+    for id in ach_check() { ach_show_toast(id) }
+    if ACH.toast == nil { return }
+    ACH.toast.t -= dt
+    if ACH.toast.t <= 0 { ACH.toast = nil }
+}
+
+fn ach_show_toast(id) {
+    let a = ach_find(id)
+    if a == nil { return }
+    ACH.toast = {name: a.name, icon: a.icon, t: 4}
+    sound("catch")
+}
+
+// ---- icons
+
+// The colour of one icon character. Locked icons are drawn as a dark silhouette.
+fn ach_color(ch, locked) {
+    if ch == "." { return nil }
+    if locked { return rgb(58, 60, 72) }
+    if ch == "k" { return rgb(40, 36, 48) }
+    if ch == "w" { return rgb(250, 250, 245) }
+    if ch == "y" { return rgb(255, 210, 70) }
+    if ch == "o" { return rgb(240, 130, 40) }
+    if ch == "r" { return rgb(210, 60, 60) }
+    if ch == "g" { return rgb(90, 190, 90) }
+    if ch == "b" { return rgb(70, 130, 220) }
+    if ch == "c" { return rgb(110, 210, 230) }
+    if ch == "p" { return rgb(240, 140, 180) }
+    if ch == "n" { return rgb(140, 90, 50) }
+    if ch == "s" { return rgb(150, 150, 160) }
+    return rgb(200, 200, 200)
+}
+
+// Draws an 8x8 icon with its top-left corner at (x, y), each pixel `s` screen pixels wide.
+fn ach_icon(icon, x, y, s, locked) {
+    for r in 0..8 {
+        let row = icon[r]
+        for c in 0..8 {
+            let col = ach_color(row[c], locked)
+            if col != nil { fill_rect(x + c * s, y + r * s, s, s, col) }
+        }
+    }
+}
+
+// ---- the banner for a new achievement
+
+fn ach_toast_draw() {
+    if ACH.toast == nil { return }
+    let z = ZOOM
+    let title = T("ACHIEVEMENT UNLOCKED")
+    let name = T(ACH.toast.name)
+    let w = max(text_width(title, z), text_width(name, z)) + 44 * z
+    let x = (SCREEN_W - w) / 2
+    let y = 4 * z
+    panel(x, y, w, 26 * z)
+    ach_icon(ACH.toast.icon, x + 6 * z, y + 5 * z, 2 * z, false)
+    draw_text(title, x + 22 * z, y + 5 * z, rgb(255, 220, 120), z)
+    draw_text(name, x + 22 * z, y + 15 * z, rgb(240, 240, 240), z)
+}
+
+// ---- the list screen
+
+fn ach_open() {
+    ACH.back = G.scene
+    ACH.sel = 0
+    ACH.top = 0
+    G.scene = "achievements"
+}
+
+fn ach_update() {
+    let n = len(ACH_LIST)
+    if key_pressed("esc") || key_pressed("l") {
+        G.scene = ACH.back
+        return
+    }
+    if key_pressed("down") { ACH.sel = (ACH.sel + 1) % n }
+    if key_pressed("up") { ACH.sel = (ACH.sel + n - 1) % n }
+    // Keep the selected row on screen.
+    if ACH.sel < ACH.top { ACH.top = ACH.sel }
+    if ACH.sel >= ACH.top + ACH_VISIBLE { ACH.top = ACH.sel - ACH_VISIBLE + 1 }
+}
+
+// Same look as the title screen: the painted valley behind, a gold title, a panel with the rows,
+// and a hint at the bottom.
+fn ach_draw() {
+    menu_background()
+    let z = ZOOM
+    let title = T("ACHIEVEMENTS")
+    let big = 2 * z
+    draw_text(title, (SCREEN_W - text_width(title, big)) / 2, SCREEN_H * 0.14, rgb(255, 220, 120), big)
+    let sub = TF("{0} OF {1} UNLOCKED", [ach_count(), len(ACH_LIST)])
+    draw_text(sub, (SCREEN_W - text_width(sub, z)) / 2, SCREEN_H * 0.14 + 22 * z, rgb(200, 200, 220), z)
+
+    let w = 260 * z
+    let x = (SCREEN_W - w) / 2
+    let top = SCREEN_H * 0.36
+    panel(x, top - 8 * z, w, (ACH_VISIBLE * 14 + 10) * z)
+    for r in 0..ACH_VISIBLE {
+        let i = ACH.top + r
+        if i >= len(ACH_LIST) { break }
+        let a = ACH_LIST[i]
+        let y = top + r * 14 * z
+        let got = ach_has(a.id)
+        if i == ACH.sel { fill_rect(x + 4 * z, y - 3 * z, w - 8 * z, 13 * z, rgb(70, 90, 140)) }
+        ach_icon(a.icon, x + 8 * z, y - 1 * z, z, !got)
+        let shown = "?????"
+        let colour = rgb(120, 120, 130)
+        if got {
+            shown = T(a.name)
+            colour = rgb(240, 240, 240)
+        }
+        draw_text(shown, x + 26 * z, y + 1 * z, colour, z)
+    }
+
+    // The description of the selected achievement, shown even while it is locked.
+    let sel = ACH_LIST[ACH.sel]
+    let desc = T(sel.desc)
+    draw_text(desc, (SCREEN_W - text_width(desc, z)) / 2, top + ACH_VISIBLE * 14 * z + 14 * z, rgb(240, 220, 160), z)
+
+    let hint = T("{DPAD_V}  {ESC}: BACK")
+    draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
+}
+
+// ---- Mars's regulars
+
+// Customers who have met Mars keep a name, and come back now and then. Their trust with Mars is
+// counted in G.regulars as {name, trust}.
+let REGULAR_NAMES = ["GERALD", "MAUREEN", "DWIGHT", "PRISCILLA", "ROY", "BEVERLY", "CLIVE", "DOLORES", "NORM", "GLORIA"]
+
+fn regular_index(name) {
+    for i in 0..len(G.regulars) {
+        if G.regulars[i].name == name { return i }
+    }
+    return -1
+}
+
+fn regular_trust(name) {
+    let i = regular_index(name)
+    if i < 0 { return 0 }
+    return G.regulars[i].trust
+}
+
+fn trust_add(name, n) {
+    let i = regular_index(name)
+    if i < 0 { return }
+    let r = G.regulars[i]
+    r.trust += n
+}
+
+// Gives a customer who has met Mars a name, so they are known when they come back.
+fn make_regular(c) {
+    if c.regular { return }
+    for name in REGULAR_NAMES {
+        if regular_index(name) < 0 {
+            push(G.regulars, {name: name, trust: 0})
+            c.name = name
+            c.regular = true
+            return
+        }
+    }
+}
+
+fn regulars_text() {
+    let parts = []
+    for r in G.regulars { push(parts, r.name + ":" + str(r.trust)) }
+    return join(parts, ";")
+}

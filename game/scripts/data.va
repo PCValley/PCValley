@@ -49,6 +49,10 @@ fn new_state() {
   taxDebt: 0,              // taxes not paid in full, carried to the next tax day
   marsFed: 0,              // fish Mars has eaten today; three is too many
   marsFat: 0,              // seconds left of Mars being round from overeating
+  secret: "",              // "x,y" of the dirt square the shovel dug up (secret.va)
+  onSecret: false,         // standing on that square, so stepping off and on again is needed to go down
+  regulars: [],            // customers who have met Mars: {name, trust}
+  stepT: 0.32,             // seconds since the last footstep
   jailDays: 0,             // days left in a cell
   offers: [],              // manufacturer prebuilt offers waiting at the desk
   px: 0,

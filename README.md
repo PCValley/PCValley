@@ -41,6 +41,7 @@ uses is swapped with the old one, so no two actions share a key.
 | `E`       | Confirm, talk, interact                  |
 | `Esc`     | Open the menu (Exit is in there), or go back |
 | `F5`      | Save                                     |
+| `L`       | Achievements (each save keeps its own)   |
 | `F11`     | Toggle fullscreen                        |
 | `R` / `Q` | Turn a piece clockwise / counter-clockwise while decorating |
 
@@ -54,6 +55,7 @@ uses is swapped with the old one, so no two actions share a key.
 | X               | `R`   |
 | Y               | `F5`  |
 | LB              | `Q`   |
+| RB              | `L`   |
 
 Gamepads work on Linux (kernel joystick) and Windows (Xbox-style controllers through XInput).
 On Windows, plug a controller in before or after starting the game; it's picked up within about
