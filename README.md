@@ -61,8 +61,17 @@ two seconds.
 
 ## Building
 
-The engine, CatEngine, lives in [`engine/`](engine/) and builds as a library with its own
-[`CMakeLists.txt`](engine/CMakeLists.txt). The game in the root folder builds against it. To build
+Clone with its submodules, so the engine is included:
+
+```sh
+git clone --recurse-submodules https://github.com/PCValley/PCValley.git
+```
+
+If you already cloned without it, run `git submodule update --init --recursive`.
+
+The engine, CatEngine, lives in [`engine/`](engine/), which is a git submodule of
+[`PCValley/CatEngine`](https://github.com/PCValley/CatEngine). It builds as a library with its own
+[`CMakeLists.txt`](engine/CMakeLists.txt), and the game in the root folder builds against it. To build
 a different game on the engine, see [`engine/docs/REUSING.md`](engine/docs/REUSING.md).
 
 You need **CMake 3.16** or later and a **C++17** compiler.
