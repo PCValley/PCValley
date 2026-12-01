@@ -16,3 +16,9 @@ saves/
 
 # Personal reference photos of the cat, kept out of the repository
 catrefs/
+
+# Claude Code's local settings for this folder
+.claude/
+
+# The dropped Xbox port plan (it is still tracked; see git rm --cached to stop tracking it)
+docs/OBSOLETE-XBOX-PORT.md
