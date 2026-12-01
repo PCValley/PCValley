@@ -7,7 +7,7 @@ if(APPLE)
 endif()
 
 # The game version. Bump it here for each release. The engine's version is in engine/CMakeLists.txt.
-set(PCVALLEY_VERSION "0.1.0-alpha.1")
+set(PCVALLEY_VERSION "0.1.0-alpha.2")
 
 # Build numbers: the number of commits that touched the game folder. Build date: the day CMake was
 # configured. Without git, the number reads 0.
