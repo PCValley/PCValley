@@ -59,6 +59,7 @@ fn save_game() {
     "marsFat=" + str(G.marsFat),
     "achievements=" + ach_unlocked_text(),
     "secret=" + G.secret,
+    "dug=" + str(G.dug),
     "stats=" + ach_counters_text(),
     "regulars=" + regulars_text(),
   ]
@@ -128,6 +129,8 @@ fn apply_save(key, value) {
     ach_load_unlocked(value)
   } else if key == "secret" {
     G.secret = value
+  } else if key == "dug" {
+    G.dug = num_or(value, 0)
   } else if key == "stats" {
     ach_load_counters(value)
   } else if key == "regulars" {
@@ -163,6 +166,7 @@ fn load_file(name) {
   // Each save has its own achievements, stats, dug square and regulars, so none carries over from the last one.
   ach_reset()
   G.secret = ""
+  G.dug = 0
   G.regulars = []
   for line in split(text, "\n") {
     let parts = split(line, "=")

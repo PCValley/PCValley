@@ -52,6 +52,21 @@ fn panel(x, y, w, h) {
   stroke_rect(x, y, w, h, rgb(240, 220, 150))
 }
 
+// Spacing shared by every menu with buttons. The rows are MENU_PITCH units apart, and the highlight of a row
+// is 13 units tall and starts 3 units above it. The panel starts 12 units above the first row and ends 9 units
+// below the last highlight, so the margin above the top row and below the bottom row match.
+let MENU_PITCH = 16
+
+// The panel behind a menu with `rows` buttons, whose first row is at first_y.
+fn menu_panel_rows(x, first_y, w, rows) {
+  panel(x, first_y - 12 * ZOOM, w, ((rows - 1) * MENU_PITCH + 31) * ZOOM)
+}
+
+// The highlight of the row whose text is at row_y.
+fn menu_highlight(x, row_y, w) {
+  fill_rect(x, row_y - 3 * ZOOM, w, 13 * ZOOM, rgb(70, 90, 140))
+}
+
 // Splits each line into several lines so none is wider than maxw pixels at this scale.
 fn wrap_lines(lines, maxw, z) {
   let out = []
@@ -90,7 +105,7 @@ fn draw_menu(m) {
   let text_w = widest([T(m.title), T("{DPAD_V}  {E}: PICK  {ESC}: BACK")], z)
   for i in 0..len(m.items) { text_w = max(text_w, text_width(T(m.items[i]), z) + 6 * z) }
   let w = min(SCREEN_W - 16 * z, max(260 * z, text_w + 28 * z))
-  let h = (36 + rows * 12) * z
+  let h = (rows * MENU_PITCH + 32) * z
   let x = (SCREEN_W - w) / 2
   let y = (view_h() - h) / 2
   panel(x, y, w, h)
@@ -98,8 +113,8 @@ fn draw_menu(m) {
   let top = clamp(m.sel - 3, 0, max(0, len(m.items) - rows))
   for r in 0..rows {
     let i = top + r
-    let row_y = y + (24 + r * 12) * z
-    if i == m.sel { fill_rect(x + 4 * z, row_y - 2 * z, w - 8 * z, 11 * z, rgb(70, 90, 140)) }
+    let row_y = y + (24 + r * MENU_PITCH) * z
+    if i == m.sel { menu_highlight(x + 4 * z, row_y, w - 8 * z) }
     draw_text(T(m.items[i]), x + 14 * z, row_y, rgb(240, 240, 240), z)
   }
   draw_text(T("{DPAD_V}  {E}: PICK  {ESC}: BACK"), x + 8 * z, y + h - 10 * z, rgb(150, 150, 170), z)

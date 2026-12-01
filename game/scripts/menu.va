@@ -256,10 +256,10 @@ fn menu_draw() {
     let items = menu_items()
     let top = SCREEN_H / 2
     // A panel behind the options, with the same 8-unit margin around the selected box as the settings.
-    panel(SCREEN_W / 2 - 88 * ZOOM, top - 11 * ZOOM, 176 * ZOOM, ((len(items) - 1) * 16 + 29) * ZOOM)
+    menu_panel_rows(SCREEN_W / 2 - 88 * ZOOM, top, 176 * ZOOM, len(items))
     for i in 0..len(items) {
-        let y = top + i * 16 * ZOOM
-        if i == MENU.sel { fill_rect(SCREEN_W / 2 - 80 * ZOOM, y - 3 * ZOOM, 160 * ZOOM, 13 * ZOOM, rgb(70, 90, 140)) }
+        let y = top + i * MENU_PITCH * ZOOM
+        if i == MENU.sel { menu_highlight(SCREEN_W / 2 - 80 * ZOOM, y, 160 * ZOOM) }
         draw_text(T(items[i]), (SCREEN_W - text_width(T(items[i]), ZOOM)) / 2, y, rgb(240, 240, 240), ZOOM)
     }
     let hint = T("{DPAD_V}  {E}: SELECT")

@@ -3,7 +3,7 @@
 let LANG_PICK = {sel: 0}
 // Settings are pages. The main page lists the categories; a category page lists its settings.
 // `parent` is the row of the category to return to.
-let SETT = {sel: 0, restart: false, page: "main", parent: 0}
+let SETT = {sel: 0, restart: false, page: "main", parent: 0, back: "menu"}
 
 // First launch: choose the language. E confirms, and the choice is saved.
 fn language_pick_update() {
@@ -55,16 +55,24 @@ fn language_pick_draw() {
     draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 12 * z, rgb(150, 150, 170), z)
 }
 
+// Opens Settings from the title screen. Closing it goes back there.
 fn settings_enter() {
     G.scene = "settings"
     SETT.page = "main"
     SETT.sel = 0
+    SETT.back = "menu"
+}
+
+// Opens Settings from the pause menu. Closing it goes back to the game.
+fn settings_enter_from_game() {
+    settings_enter()
+    SETT.back = "play"
 }
 
 fn settings_close() {
     settings_save()
-    G.scene = "menu"
-    MENU.sel = 0
+    G.scene = SETT.back
+    if SETT.back == "menu" { MENU.sel = 0 }
 }
 
 // The rows of the current page. Category rows (c_...) open a page; the others are settings.
@@ -76,10 +84,9 @@ fn settings_rows() {
     return ["c_text", "c_display", "c_audio", "c_controls", "c_about", "back"]
 }
 
-// Height of a settings row, in design units. The language row holds its flag, which is taller in the large font.
+// Height of a settings row, in design units: the same pitch as every other menu.
 fn settings_row_height(id) {
-    if id == "language" && font_large() { return 36 }
-    return 20
+    return MENU_PITCH
 }
 
 // The rows that change a value, as opposed to opening something.
@@ -235,26 +242,17 @@ fn settings_draw() {
     let x = SCREEN_W / 2 - 150 * z
     let top = SCREEN_H / 2 - 40 * z
     // A panel behind the rows keeps the text clear of the scenery.
-    let total = 0
-    for id in rows { total += settings_row_height(id) }
-    panel(x - 16 * z, top - 12 * z, (width + 32) * z, (total + 12) * z)
+    menu_panel_rows(x - 16 * z, top, (width + 32) * z, len(rows))
     let y = top
     for i in 0..len(rows) {
         let id = rows[i]
         let h = settings_row_height(id)
-        if SETT.sel == i { fill_rect(x - 8 * z, y - 4 * z, (width + 16) * z, (h - 4) * z, rgb(70, 90, 140)) }
+        if SETT.sel == i { menu_highlight(x - 8 * z, y, (width + 16) * z) }
         if id == "language" {
-            // The flag grows with the text: twice the size in the large font.
-            let s = 1
-            let text_h = 7
-            if font_large() {
-                s = 2
-                text_h = 11
-            }
-            // The highlight box starts 4 units above the row, so the flag and text are centred in it.
-            draw_sprite(LANGUAGE_FLAG[LANG.code], x + 4 * z, y - 4 * z, false, s * z)
+            // The flag is as tall as a row, so it sits at the top of the row and the name beside it.
+            draw_sprite(LANGUAGE_FLAG[LANG.code], x + 4 * z, y, false, z)
             let name = T("LANGUAGE") + ":  " + LANGUAGE_NAME[LANG.code]
-            draw_text(name, x + (24 * s + 10) * z, y - 4 * z + ((h - 4 - text_h) / 2) * z, rgb(240, 240, 240), z)
+            draw_text(name, x + 34 * z, y + 4 * z, rgb(240, 240, 240), z)
         } else {
             draw_text(settings_label(id), x + 4 * z, y, rgb(240, 240, 240), z)
         }

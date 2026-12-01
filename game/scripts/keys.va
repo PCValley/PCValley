@@ -91,17 +91,16 @@ fn controls_draw() {
     menu_background()
     let z = ZOOM
     let title = T("CONTROLS")
-    draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 7, rgb(255, 220, 120), 2 * z)
+    draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 12, rgb(255, 220, 120), 2 * z)
 
     let x = SCREEN_W / 2 - 150 * z
     let rows = controls_rows()
     let n = len(KEY_ACTIONS)
-    let top = SCREEN_H / 2 - 62 * z
-    // The same panel as the other settings screens sits behind the rows, 8 units from the selected box.
-    panel(SCREEN_W / 2 - 166 * z, top - 12 * z, 332 * z, (rows * 13 + 6) * z)
+    let top = SCREEN_H * 0.19
+    menu_panel_rows(SCREEN_W / 2 - 166 * z, top, 332 * z, rows)
     for i in 0..rows {
-        let y = top + i * 13 * z
-        if CTRL.sel == i { fill_rect(x - 8 * z, y - 3 * z, 316 * z, 13 * z, rgb(70, 90, 140)) }
+        let y = top + i * MENU_PITCH * z
+        if CTRL.sel == i { menu_highlight(x - 8 * z, y, 316 * z) }
         if i < n {
             let action = KEY_ACTIONS[i]
             draw_text(T(KEY_NAME[action]), x, y, rgb(240, 240, 240), z)
@@ -114,14 +113,12 @@ fn controls_draw() {
             draw_text(T("BACK"), x, y, rgb(240, 240, 240), z)
         }
     }
-    if CTRL.note != "" {
-        draw_text(CTRL.note, (SCREEN_W - text_width(CTRL.note, z)) / 2, SCREEN_H - 40 * z, rgb(255, 230, 120), z)
-    }
+    // The bottom line shows what to do, or the result of the last change, so the panel stays clear of it.
+    let hint = T("{E}: CHANGE  {ESC}: BACK")
     if CTRL.waiting {
-        let hint = TF("PRESS A KEY FOR {0}. {ESC} CANCELS.", [T(KEY_NAME[KEY_ACTIONS[CTRL.sel]])])
-        draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
-    } else {
-        let hint = T("{E}: CHANGE  {ESC}: BACK")
-        draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
+        hint = TF("PRESS A KEY FOR {0}. {ESC} CANCELS.", [T(KEY_NAME[KEY_ACTIONS[CTRL.sel]])])
+    } else if CTRL.note != "" {
+        hint = CTRL.note
     }
+    draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
 }

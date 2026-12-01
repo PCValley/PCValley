@@ -49,7 +49,8 @@ fn new_state() {
   taxDebt: 0,              // taxes not paid in full, carried to the next tax day
   marsFed: 0,              // fish Mars has eaten today; three is too many
   marsFat: 0,              // seconds left of Mars being round from overeating
-  secret: "",              // "x,y" of the dirt square the shovel dug up (secret.va)
+  secret: "",              // "x,y" of the square the shovel buries, hidden until dug (secret.va)
+  dug: 0,                  // 1 once that square has been dug up and is dirt
   onSecret: false,         // standing on that square, so stepping off and on again is needed to go down
   regulars: [],            // customers who have met Mars: {name, trust}
   stepT: 0.32,             // seconds since the last footstep

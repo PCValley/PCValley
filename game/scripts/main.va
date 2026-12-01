@@ -99,7 +99,7 @@ fn update(dt) {
     return
   }
   if key_pressed("esc") {
-    menu_open("MENU", ["SAVE GAME", "SAVE AND QUIT", "SAVE AS NEW SAVE", "SAVE AND GO TO MAIN MENU", "MAIN MENU", "EXIT", "BACK"], pause_pick)
+    menu_open("MENU", ["SAVE GAME", "SAVE AND QUIT", "SAVE AS NEW SAVE", "SAVE AND GO TO MAIN MENU", "MAIN MENU", "SETTINGS", "EXIT", "BACK"], pause_pick)
     return
   }
   world_update(dt)
@@ -123,6 +123,8 @@ fn pause_pick(i) {
   } else if i == 4 {
     menu_enter()
   } else if i == 5 {
+    settings_enter_from_game()
+  } else if i == 6 {
     menu_open("EXIT THE GAME?", ["EXIT WITHOUT SAVING", "CANCEL"], exit_pick)
   }
 }
