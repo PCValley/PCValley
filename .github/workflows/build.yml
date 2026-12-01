@@ -25,7 +25,7 @@ jobs:
     name: Linux release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           # The build numbers are commit counts, so the full history is needed.
@@ -63,7 +63,7 @@ jobs:
           cp -r game dist/PCValley-Linux/game
           tar -C dist -czf dist/PCValley-Linux.tar.gz PCValley-Linux
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PCValley-Linux
           path: dist/PCValley-Linux.tar.gz
@@ -73,7 +73,7 @@ jobs:
     name: Linux developer build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
@@ -100,7 +100,7 @@ jobs:
     name: Windows package
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
@@ -115,7 +115,7 @@ jobs:
           PCVALLEY_CACHE: ${{ runner.temp }}/pcvalley-windows
         run: sh tools/package-windows.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PCValley-Windows
           path: dist/PCValley-Windows.zip
@@ -125,7 +125,7 @@ jobs:
     name: macOS
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
@@ -164,7 +164,7 @@ jobs:
           wait $PID 2>/dev/null || true
           cat "$RUNNER_TEMP/macos-window.log" || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: PCValley-macOS-window
@@ -178,7 +178,7 @@ jobs:
           cp -r game dist/PCValley-macOS/game
           tar -C dist -czf dist/PCValley-macOS.tar.gz PCValley-macOS
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PCValley-macOS
           path: dist/PCValley-macOS.tar.gz
