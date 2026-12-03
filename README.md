@@ -167,3 +167,5 @@ it refers to).
 
 Third-party files keep their own notices. For example, [`engine/protocols/xdg-shell.xml`](engine/protocols/xdg-shell.xml)
 is MIT licensed.
+
+Some objects, such as the Companion Cube and Wheatley (named here as "Moron Core") are originally trademarks of Valve Corporation, and are still owned by their respective owners. Valve Corporation does not officially approve the use of their characters here, and does not endorse nor sponsor this game.
