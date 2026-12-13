@@ -75,7 +75,7 @@ fn ach_show_toast(id) {
 fn ach_icon(id, x, y, s, locked) {
     if locked {
         fill_rect(x, y, 8 * s, 8 * s, rgb(44, 48, 60))
-        draw_text("?", x + 3 * s, y + s, rgb(120, 120, 130), s)
+        draw_text("?", x + (2 - menu_shift() / 2) * s, y + (1 - menu_shift()) * s, rgb(120, 120, 130), s)
         return
     }
     draw_sprite("ach_" + id, x, y, false, s)
@@ -142,7 +142,7 @@ fn ach_draw() {
         let y = top + r * MENU_PITCH * z
         let got = ach_has(a.id)
         if i == ACH.sel { menu_highlight(x + 4 * z, y, w - 8 * z) }
-        ach_icon(a.id, x + 8 * z, y - 1 * z, z, !got)
+        ach_icon(a.id, x + 8 * z, y + (menu_shift() - 1) * z, z, !got)
         let shown = "?????"
         let colour = rgb(120, 120, 130)
         if got {

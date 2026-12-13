@@ -57,14 +57,31 @@ fn panel(x, y, w, h) {
 // below the last highlight, so the margin above the top row and below the bottom row match.
 let MENU_PITCH = 16
 
+// Capitals are 7 units tall in both fonts, but the large font draws them 3 units lower, to leave room for accents.
+// Panels and highlights move down with them, so the text is centred in both.
+fn menu_shift() {
+  if font_large() { return 3 }
+  return 0
+}
+
 // The panel behind a menu with `rows` buttons, whose first row is at first_y.
 fn menu_panel_rows(x, first_y, w, rows) {
-  panel(x, first_y - 12 * ZOOM, w, ((rows - 1) * MENU_PITCH + 31) * ZOOM)
+  menu_panel_height(x, first_y, w, rows * MENU_PITCH)
+}
+
+// The same for rows of different heights, which are `height` units together.
+fn menu_panel_height(x, first_y, w, height) {
+  panel(x, first_y + (menu_shift() - 12) * ZOOM, w, (height - MENU_PITCH + 31) * ZOOM)
 }
 
 // The highlight of the row whose text is at row_y.
 fn menu_highlight(x, row_y, w) {
-  fill_rect(x, row_y - 3 * ZOOM, w, 13 * ZOOM, rgb(70, 90, 140))
+  menu_highlight_height(x, row_y, w, MENU_PITCH)
+}
+
+// The same for a row `height` units tall. The gap to the next highlight is always 3 units.
+fn menu_highlight_height(x, row_y, w, height) {
+  fill_rect(x, row_y + (menu_shift() - 3) * ZOOM, w, (height - 3) * ZOOM, rgb(70, 90, 140))
 }
 
 // Splits each line into several lines so none is wider than maxw pixels at this scale.
@@ -105,7 +122,7 @@ fn draw_menu(m) {
   let text_w = widest([T(m.title), T("{DPAD_V}  {E}: PICK  {ESC}: BACK")], z)
   for i in 0..len(m.items) { text_w = max(text_w, text_width(T(m.items[i]), z) + 6 * z) }
   let w = min(SCREEN_W - 16 * z, max(260 * z, text_w + 28 * z))
-  let h = (rows * MENU_PITCH + 32) * z
+  let h = (rows * MENU_PITCH + 36) * z
   let x = (SCREEN_W - w) / 2
   let y = (view_h() - h) / 2
   panel(x, y, w, h)
@@ -117,7 +134,7 @@ fn draw_menu(m) {
     if i == m.sel { menu_highlight(x + 4 * z, row_y, w - 8 * z) }
     draw_text(T(m.items[i]), x + 14 * z, row_y, rgb(240, 240, 240), z)
   }
-  draw_text(T("{DPAD_V}  {E}: PICK  {ESC}: BACK"), x + 8 * z, y + h - 10 * z, rgb(150, 150, 170), z)
+  draw_text(T("{DPAD_V}  {E}: PICK  {ESC}: BACK"), x + 8 * z, y + h - (11 + menu_shift()) * z, rgb(150, 150, 170), z)
 }
 
 fn draw_message(msg) {

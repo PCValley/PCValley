@@ -84,8 +84,10 @@ fn settings_rows() {
     return ["c_text", "c_display", "c_audio", "c_controls", "c_about", "back"]
 }
 
-// Height of a settings row, in design units: the same pitch as every other menu.
+// Height of a settings row, in design units: the same pitch as every other menu. The language row is taller, so its
+// highlight goes around the flag (16 units) with 2 units to spare above and below.
 fn settings_row_height(id) {
+    if id == "language" { return 23 }
     return MENU_PITCH
 }
 
@@ -242,17 +244,19 @@ fn settings_draw() {
     let x = SCREEN_W / 2 - 150 * z
     let top = SCREEN_H / 2 - 40 * z
     // A panel behind the rows keeps the text clear of the scenery.
-    menu_panel_rows(x - 16 * z, top, (width + 32) * z, len(rows))
+    let total = 0
+    for id in rows { total += settings_row_height(id) }
+    menu_panel_height(x - 16 * z, top, (width + 32) * z, total)
     let y = top
     for i in 0..len(rows) {
         let id = rows[i]
         let h = settings_row_height(id)
-        if SETT.sel == i { menu_highlight(x - 8 * z, y, (width + 16) * z) }
+        if SETT.sel == i { menu_highlight_height(x - 8 * z, y, (width + 16) * z, h) }
         if id == "language" {
-            // The flag is as tall as a row, so it sits at the top of the row and the name beside it.
-            draw_sprite(LANGUAGE_FLAG[LANG.code], x + 4 * z, y, false, z)
+            // The flag starts 2 units below the top of the highlight, and the name is level with its middle.
+            draw_sprite(LANGUAGE_FLAG[LANG.code], x + 4 * z, y + (menu_shift() - 1) * z, false, z)
             let name = T("LANGUAGE") + ":  " + LANGUAGE_NAME[LANG.code]
-            draw_text(name, x + 34 * z, y + 4 * z, rgb(240, 240, 240), z)
+            draw_text(name, x + 34 * z, y + 3 * z, rgb(240, 240, 240), z)
         } else {
             draw_text(settings_label(id), x + 4 * z, y, rgb(240, 240, 240), z)
         }

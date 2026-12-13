@@ -91,7 +91,7 @@ fn controls_draw() {
     menu_background()
     let z = ZOOM
     let title = T("CONTROLS")
-    draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 12, rgb(255, 220, 120), 2 * z)
+    draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 12 - 2 * menu_shift() * z, rgb(255, 220, 120), 2 * z)
 
     let x = SCREEN_W / 2 - 150 * z
     let rows = controls_rows()
