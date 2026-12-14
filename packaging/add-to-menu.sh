@@ -4,6 +4,8 @@
 #   ./add-to-menu.sh            add it, or update it after moving the folder
 #   ./add-to-menu.sh --remove   take it out again
 #
+# With the AppImage, run the AppImage itself with --add-to-menu or --remove-from-menu.
+#
 # It changes nothing outside your own home folder.
 set -eu
 
@@ -18,8 +20,12 @@ if [ "${1:-}" = "--remove" ]; then
 fi
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-# In the download the program is next to this script. In the source folder it is in build/.
-if [ -x "$HERE/pcvalley" ]; then
+# An AppImage sets APPIMAGE to its own path, and unpacks to a folder that is gone after it stops. In the plain download
+# the program is next to this script. In the source folder it is in build/.
+if [ -n "${APPIMAGE:-}" ] && [ -d "$HERE/../game" ]; then
+    ROOT="$HERE/.."
+    PROGRAM="$APPIMAGE"
+elif [ -x "$HERE/pcvalley" ]; then
     ROOT="$HERE"
     PROGRAM="$HERE/pcvalley"
 else

@@ -2,6 +2,7 @@ name: Build
 
 # Builds every platform we support whenever the code changes on main, and for pull requests.
 #   linux    Release build for Linux, with headless tests and the translation check.
+#   appimage The same game as one file that runs on most Linux systems (tools/package-appimage.sh).
 #   dev      Developer build for Linux (the on-screen debug line and the crash trace).
 #   windows  Windows package, cross-compiled on Linux by tools/package-windows.sh.
 #   macos    PCValley.app for Intel and Apple Silicon, with headless runs, a windowed run and a package.
@@ -67,6 +68,42 @@ jobs:
         with:
           name: PCValley-Linux
           path: dist/PCValley-Linux.tar.gz
+          if-no-files-found: error
+
+  appimage:
+    name: Linux AppImage
+    # An old Ubuntu on purpose: the AppImage runs on systems as new as the one it was built on, or newer.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ pkg-config curl file desktop-file-utils libx11-dev libpulse-dev \
+            libwayland-dev libwayland-bin libxkbcommon-dev wayland-protocols
+
+      - name: Build and pack the AppImage
+        env:
+          PCVALLEY_CACHE: ${{ runner.temp }}/pcvalley-appimage
+        run: sh tools/package-appimage.sh
+
+      - name: Headless run
+        env:
+          HOME: ${{ runner.temp }}/home
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          mkdir -p "$HOME/.pcvalley"
+          # No --game: this also checks that the program finds the game folder inside the AppImage.
+          ./dist/PCValley-x86_64.AppImage --headless --frames 300 --keys "x*5,e,x*5"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PCValley-AppImage
+          path: dist/PCValley-x86_64.AppImage
           if-no-files-found: error
 
   dev:
