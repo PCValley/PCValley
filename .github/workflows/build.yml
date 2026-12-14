@@ -4,7 +4,7 @@ name: Build
 #   linux    Release build for Linux, with headless tests and the translation check.
 #   dev      Developer build for Linux (the on-screen debug line and the crash trace).
 #   windows  Windows package, cross-compiled on Linux by tools/package-windows.sh.
-#   macos    macOS build (Cocoa window and Core Audio), with a headless run and a package.
+#   macos    PCValley.app for Intel and Apple Silicon, with headless runs, a windowed run and a package.
 # Xbox is not here yet: its build needs the Microsoft GDK, which runs on Windows only.
 
 on:
@@ -59,7 +59,7 @@ jobs:
       - name: Package the Linux build
         run: |
           mkdir -p dist/PCValley-Linux
-          cp build/pcvalley dist/PCValley-Linux/
+          cp build/pcvalley packaging/add-to-menu.sh dist/PCValley-Linux/
           cp -r game dist/PCValley-Linux/game
           tar -C dist -czf dist/PCValley-Linux.tar.gz PCValley-Linux
 
@@ -130,56 +130,50 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Install libpng
-        run: brew install libpng
+      - name: Build, sign and pack PCValley.app
+        run: sh tools/package-macos.sh
 
-      - name: Configure and build
-        run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix libpng)"
-          cmake --build build --parallel
-
-      - name: Headless run (title, settings, play)
+      - name: Headless run (title, settings, play), on Apple Silicon and Intel
         env:
           HOME: ${{ runner.temp }}/home
         run: |
           mkdir -p "$HOME/.pcvalley"
           printf 'lang=en\nfirstLaunchDone=1\n' > "$HOME/.pcvalley/settings.txt"
           touch "$HOME/.pcvalley/firstLaunchDone"
-          ./build/pcvalley --headless --frames 1200 \
-            --keys "x*5,e,x*5,e,x*5,right*40,x*5,esc,x*5,e,x*5,down,x*5,e,x*5,esc,x*5,f5,x*5" \
-            --screenshot "$RUNNER_TEMP/macos-headless.png" --game game
+          # The Intel half runs through Rosetta. Without Rosetta on the runner, it is only built.
+          for ARCH in arm64 x86_64; do
+            if ! arch -$ARCH /usr/bin/true; then echo "::warning::$ARCH can't run here"; continue; fi
+            # No --game: this also checks that the program finds the game folder inside the .app.
+            arch -$ARCH dist/PCValley-macOS/PCValley.app/Contents/MacOS/PCValley --headless --frames 1200 \
+              --keys "x*5,e,x*5,e,x*5,right*40,x*5,esc,x*5,e,x*5,down,x*5,e,x*5,esc,x*5,f5,x*5" \
+              --screenshot "$RUNNER_TEMP/macos-headless-$ARCH.png"
+          done
 
-      - name: Windowed run and screenshot
-        # Starts the real window (Cocoa), waits for the title screen, and captures the screen.
-        # Continues on error: screen capture needs a permission that the runner may not grant.
+      - name: Open the app, take a screenshot and quit it
+        # Starts the real window (Cocoa) and asks the app to quit, as Cmd+Q does. Continues on error: the screenshot
+        # and the quit request need permissions that the runner may not grant.
         continue-on-error: true
-        env:
-          HOME: ${{ runner.temp }}/home
         run: |
-          ./build/pcvalley --game game > "$RUNNER_TEMP/macos-window.log" 2>&1 &
-          PID=$!
+          APP="$PWD/dist/PCValley-macOS/PCValley.app"
+          open --stdout "$RUNNER_TEMP/macos-window.log" --stderr "$RUNNER_TEMP/macos-window.log" "$APP"
           sleep 20
           screencapture -x "$RUNNER_TEMP/macos-window.png" || echo "screencapture failed"
-          kill $PID 2>/dev/null || true
-          wait $PID 2>/dev/null || true
+          pgrep -x PCValley || echo "::warning::the app is not running"
+          osascript -e 'tell application id "io.github.pcvalley.pcvalley" to quit' || echo "quit request failed"
+          sleep 3
+          if pgrep -x PCValley; then echo "::warning::the app did not quit"; pkill -x PCValley; fi
           cat "$RUNNER_TEMP/macos-window.log" || true
+          ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i pcvalley && echo "::warning::the app crashed" || true
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: PCValley-macOS-window
-          path: ${{ runner.temp }}/macos-window.*
+          path: ${{ runner.temp }}/macos-*.*
           if-no-files-found: warn
-
-      - name: Package the macOS build
-        run: |
-          mkdir -p dist/PCValley-macOS
-          cp build/pcvalley dist/PCValley-macOS/
-          cp -r game dist/PCValley-macOS/game
-          tar -C dist -czf dist/PCValley-macOS.tar.gz PCValley-macOS
 
       - uses: actions/upload-artifact@v7
         with:
           name: PCValley-macOS
-          path: dist/PCValley-macOS.tar.gz
+          path: dist/PCValley-macOS.zip
           if-no-files-found: error

@@ -1,4 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
+
+# The oldest macOS the game runs on. Without this, a build only runs on the version of the Mac that made it.
+# It must be set before project().
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "The oldest macOS to support")
+
 project(PCValley LANGUAGES C CXX)
 
 # macOS windows are written in Objective-C++ (engine/src/platform/Cocoa.mm).
@@ -35,6 +40,29 @@ add_subdirectory(engine)
 
 add_executable(pcvalley engine/src/main.cpp)
 target_link_libraries(pcvalley PRIVATE catengine)
+
+# The icon. Windows has it inside the .exe. macOS needs a whole .app, which also holds the game folder. Linux uses
+# game/assets/sprites/icon.png. All three are made by tools/make-icons.py.
+if(WIN32)
+    enable_language(RC)
+    target_sources(pcvalley PRIVATE packaging/pcvalley.rc)
+elseif(APPLE)
+    # Apple wants plain numbers here, so "0.1.0-alpha.3" becomes "0.1.0".
+    string(REGEX MATCH "^[0-9.]+" PCVALLEY_VERSION_NUMBERS "${PCVALLEY_VERSION}")
+    target_sources(pcvalley PRIVATE packaging/pcvalley.icns)
+    set_source_files_properties(packaging/pcvalley.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(pcvalley PROPERTIES
+        MACOSX_BUNDLE ON
+        OUTPUT_NAME PCValley
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/packaging/Info.plist.in")
+    # Copied on every build, so a changed script is never left out.
+    add_custom_target(pcvalley_game_folder ALL
+        COMMAND ${CMAKE_COMMAND} -E remove_directory "$<TARGET_BUNDLE_CONTENT_DIR:pcvalley>/Resources/game"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/game"
+            "$<TARGET_BUNDLE_CONTENT_DIR:pcvalley>/Resources/game"
+        COMMENT "Copying the game folder into PCValley.app")
+    add_dependencies(pcvalley_game_folder pcvalley)
+endif()
 if(MSVC)
     target_compile_options(pcvalley PRIVATE /W4)
 else()

@@ -21,19 +21,31 @@ printf '#!/bin/sh\nexec %s -m ziglang cc -target x86_64-windows-gnu "$@"\n' "$PY
 printf '#!/bin/sh\nexec %s -m ziglang c++ -target x86_64-windows-gnu "$@"\n' "$PY" > "$CACHE/zig-cxx"
 printf '#!/bin/sh\nexec %s -m ziglang ar "$@"\n' "$PY" > "$CACHE/zig-ar"
 printf '#!/bin/sh\nexec %s -m ziglang ranlib "$@"\n' "$PY" > "$CACHE/zig-ranlib"
-chmod +x "$CACHE/zig-cc" "$CACHE/zig-cxx" "$CACHE/zig-ar" "$CACHE/zig-ranlib"
+# The resource compiler, for the icon. The toolchain file below calls it as: zig-rc input.rc output.obj
+printf '#!/bin/sh\nexec %s -m ziglang rc /:output-format coff /:target x86_64 /fo "$2" -- "$1"\n' "$PY" > "$CACHE/zig-rc"
+chmod +x "$CACHE/zig-rc" "$CACHE/zig-cc" "$CACHE/zig-cxx" "$CACHE/zig-ar" "$CACHE/zig-ranlib"
 
 cat > "$CACHE/win-toolchain.cmake" <<TOOLCHAIN
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
 set(CMAKE_C_COMPILER "$CACHE/zig-cc")
 set(CMAKE_CXX_COMPILER "$CACHE/zig-cxx")
+set(CMAKE_RC_COMPILER "$CACHE/zig-rc")
+set(CMAKE_RC_COMPILE_OBJECT "<CMAKE_RC_COMPILER> <SOURCE> <OBJECT>")
+set(CMAKE_RC_OUTPUT_EXTENSION ".obj")
 set(CMAKE_AR "$CACHE/zig-ar")
 set(CMAKE_RANLIB "$CACHE/zig-ranlib")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE NEVER)
 TOOLCHAIN
+
+# CMake only reads the toolchain file the first time, so a changed one needs a new build folder.
+if ! cmp -s "$CACHE/win-toolchain.cmake" "$CACHE/build/used-toolchain.cmake"; then
+    rm -rf "$CACHE/build"
+    mkdir -p "$CACHE/build"
+    cp "$CACHE/win-toolchain.cmake" "$CACHE/build/used-toolchain.cmake"
+fi
 
 # The Linux-only libraries are switched off, so the Windows build can't pick up host copies.
 cmake -S "$ROOT" -B "$CACHE/build" \

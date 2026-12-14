@@ -15,5 +15,8 @@ move (see `world.va`).
 `player_shadow.png`: a 16×8 soft shadow drawn under the feet. It's drawn before the player
 and doesn't bounce. Use a semi-transparent dark color.
 
+`icon.png`: the game's icon for the taskbar on Linux. `tools/make-icons.py` makes it, together with the Windows and macOS
+icons, so change the picture there.
+
 `mouse.png`: the mouse icon, a 14×14 screwdriver. Its top left pixel is the one that points. Delete the
 file to get the system's normal pointer back.

@@ -1,0 +1,2 @@
+// The icon built into pcvalley.exe. Number 1 is the one the engine gives its window, and Explorer shows it too.
+1 ICON "pcvalley.ico"

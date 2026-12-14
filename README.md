@@ -57,7 +57,7 @@ uses is swapped with the old one, so no two actions share a key.
 | LB              | `Q`   |
 | RB              | `L`   |
 
-Gamepads work on Linux (kernel joystick) and Windows (Xbox-style controllers through XInput).
+Gamepads work on Linux (kernel joystick), Windows (Xbox-style controllers through XInput) and macOS (Game Controller).
 On Windows, plug a controller in before or after starting the game; it's picked up within about
 two seconds.
 
@@ -89,6 +89,24 @@ cmake --build build
 Optional libraries are found automatically: X11 and Wayland for windows, libpng for PNG sprites,
 and libpulse-simple for sound. Debug builds (`-DCMAKE_BUILD_TYPE=Debug`) print a stack trace when
 the game crashes.
+
+To get the game in the applications menu, with its icon in the menu and the taskbar, run
+`packaging/add-to-menu.sh` after building (`--remove` takes it out again). The Linux download has the same
+script next to the program.
+
+### macOS
+
+You need the Xcode command line tools and CMake. The game runs on macOS 11 and later.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+open build/PCValley.app
+```
+
+`tools/package-macos.sh` builds the app for both Intel and Apple Silicon and writes `dist/PCValley-macOS.zip`. It only
+runs on a Mac, because the window needs Apple's SDK. The app isn't signed with an Apple developer account, so macOS
+asks for confirmation the first time: System Settings > Privacy & Security > Open Anyway.
 
 ### Windows
 
@@ -142,6 +160,7 @@ effects are defined in [`game/scripts/sound.va`](game/scripts/sound.va).
 
 - **Linux:** plays through PulseAudio (or PipeWire) when `libpulse-simple` is installed.
 - **Windows:** plays through the built-in wave output.
+- **macOS:** plays through Core Audio.
 - **Settings:** music, sound effects and Mars's meows can each be switched on or off.
 
 ## Languages
