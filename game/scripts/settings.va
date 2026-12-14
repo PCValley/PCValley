@@ -8,14 +8,14 @@ let SETT = {sel: 0, restart: false, page: "main", parent: 0, back: "menu"}
 // The language screen has columns of seven, each starting at its own distance from the left edge of the 480-unit layout,
 // so the longest name in it fits in the large font too.
 let LANG_ROWS = 7
-let LANG_COLUMNS = [16, 138, 298]
+let LANG_COLUMNS = [16, 164, 298]
 
 // First launch: choose the language. E confirms, and the choice is saved.
 fn language_pick_update() {
     let n = len(LANGUAGES)
     if key_pressed("down") { LANG_PICK.sel = (LANG_PICK.sel + 1) % n }
     if key_pressed("up") { LANG_PICK.sel = (LANG_PICK.sel + n - 1) % n }
-    // Left and right move to the next column. The last one is shorter, so they stop at its last row.
+    // Left and right move to the next column. If the last one is shorter, they stop at its last row.
     let columns = len(LANG_COLUMNS)
     let column = floor(LANG_PICK.sel / LANG_ROWS)
     let row = LANG_PICK.sel % LANG_ROWS
@@ -103,13 +103,13 @@ fn settings_label(id) {
     if id == "c_controls" { return T("CONTROLS") }
     if id == "c_about" { return T("ABOUT") }
     if id == "back" { return T("BACK") }
-    // The About rows: the game's version, build and date, then the engine's.
+    // The About rows: the game's version, build and date, then the engine's. Its name is the same in every language.
     if id == "a_gv" { return T("GAME") + " " + T("VERSION") + ":  " + GAME_VERSION }
     if id == "a_gb" { return T("GAME") + " " + T("BUILD") + ":  " + GAME_BUILD }
     if id == "a_gd" { return T("GAME") + " " + T("DATE") + ":  " + BUILD_DATE }
-    if id == "a_ev" { return T("ENGINE") + " " + T("VERSION") + ":  " + ENGINE_VERSION }
-    if id == "a_eb" { return T("ENGINE") + " " + T("BUILD") + ":  " + ENGINE_BUILD }
-    if id == "a_ed" { return T("ENGINE") + " " + T("DATE") + ":  " + BUILD_DATE }
+    if id == "a_ev" { return "CATENGINE " + T("VERSION") + ":  " + ENGINE_VERSION }
+    if id == "a_eb" { return "CATENGINE " + T("BUILD") + ":  " + ENGINE_BUILD }
+    if id == "a_ed" { return "CATENGINE " + T("DATE") + ":  " + BUILD_DATE }
     if id == "language" { return T("LANGUAGE") + ":  " + LANGUAGE_NAME[LANG.code] }
     if id == "font" {
         let font_name = T("CLASSIC")

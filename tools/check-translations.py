@@ -34,7 +34,7 @@ RENDER = os.path.join(ROOT, "engine", "src", "render")
 # Each one is kept in English in every language on purpose (see the translation notes).
 NOT_TRANSLATED = {
     "MRRP", "MRAOWWW", "MROEWWW", "MRAAAOOWWWWWW", "MRWA", "macOS", "Windows", "WINDOWS", "DEV ", " DEV",
-    "PC VALLEY", "PC VALLEY TECH", "NORDIC FORGE", "VEXA SYSTEMS", "TAURO LABS",
+    "PC VALLEY", "PC VALLEY TECH", "CATENGINE ", "NORDIC FORGE", "VEXA SYSTEMS", "TAURO LABS",
 }
 MAP_ART = re.compile(r"^[WFTtSCKQVBYPJLhoOZgwsrEXVp ]+$")
 

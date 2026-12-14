@@ -146,9 +146,8 @@ effects are defined in [`game/scripts/sound.va`](game/scripts/sound.va).
 
 ## Languages
 
-English, Spanish, German, French, Danish, Finnish, Icelandic, Swedish, Norwegian (Bokmål and Nynorsk), Estonian,
-Latvian, Lithuanian, Polish, Ukrainian, Belarusian, Russian, Serbian, Bosnian and Interslavic (in Latin and
-Cyrillic).
+English, German, Danish, Swedish, Norwegian (Bokmål and Nynorsk), Icelandic, Spanish, French, Latvian, Lithuanian,
+Finnish, Estonian, Polish, Ukrainian, Belarusian, Russian, Serbian, Bosnian and Interslavic (in Latin and Cyrillic).
 The language is chosen on first launch and can be changed in Settings.
 
 ## Fonts
