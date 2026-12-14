@@ -131,7 +131,9 @@ fn ach_draw() {
     let sub = TF("{0} OF {1} UNLOCKED", [ach_count(), len(ACH_LIST)])
     draw_text(sub, (SCREEN_W - text_width(sub, z)) / 2, SCREEN_H * 0.14 + 22 * z, rgb(200, 200, 220), z)
 
+    // Wide enough for the longest name, so long translations stay inside the panel.
     let w = 260 * z
+    for a in ACH_LIST { w = max(w, text_width(T(a.name), z) + 36 * z) }
     let x = (SCREEN_W - w) / 2
     let top = SCREEN_H * 0.36
     menu_panel_rows(x, top, w, ACH_VISIBLE)

@@ -9,6 +9,7 @@ It reads game/scripts/language.va (the STRINGS table) and the game's English tex
   - SCRIPT      a word that mixes Cyrillic and Latin letters
   - SPACING     a double space inside a sentence, or a space before . , ! ? : ;
   - EMPTY       an empty translation
+  - STALE       the Cyrillic Interslavic table doesn't match the Latin one (run tools/interslavic.py)
 
 It doesn't judge the wording. A translation can pass every check and still be wrong, so native review is
 still needed for the languages that ship. Run it from the project root:
@@ -21,6 +22,9 @@ import glob
 import os
 import re
 import sys
+
+sys.dont_write_bytecode = True  # no __pycache__ in tools/
+import interslavic
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPTS = os.path.join(ROOT, "game", "scripts")
@@ -123,6 +127,10 @@ def main():
                 problems.append((code, "GLYPH", e, "large font lacks " + " ".join(chr(c) for c in missing_large)))
             if missing_classic:
                 problems.append((code, "GLYPH", e, "classic font lacks " + " ".join(chr(c) for c in missing_classic)))
+
+    current, wanted = interslavic.cyrillic_table(read(os.path.join(SCRIPTS, "language.va")))
+    if current != wanted:
+        problems.append(("isv_cyrl", "STALE", "run python3 tools/interslavic.py", ""))
 
     # The problems that show up in more than one language are listed once per language, so count them.
     counts = {}
