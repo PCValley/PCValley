@@ -4,7 +4,7 @@
     python3 tools/make-icons.py     (needs Pillow)
 
 Large sizes show docs/logo.png. Its text can't be read at taskbar size, so sizes below 128 pixels use a simpler
-32x32 picture of the same valley, drawn here.
+32x32 picture of the same valley, drawn here. Every icon is a square with rounded corners.
 
   packaging/pcvalley.ico            Windows: built into pcvalley.exe
   packaging/pcvalley.icns           macOS: the icon of PCValley.app
@@ -48,6 +48,8 @@ def small_picture():
 
 SMALL = small_picture()
 LOGO = Image.open(os.path.join(ROOT, "docs", "logo.png")).convert("RGBA")
+# The bottom 2 rows of the logo are black. Grass goes over them, so the icons have no dark edge.
+LOGO.paste(LOGO.getpixel((0, 900)), (0, LOGO.height - 2, LOGO.width, LOGO.height))
 
 
 def picture(size):
@@ -60,14 +62,20 @@ def picture(size):
     return big.resize((size, size), Image.BOX)
 
 
+def rounded(size):
+    """The picture as a square with rounded corners, in the proportions macOS uses."""
+    im = picture(size)
+    mask = Image.new("L", (size * 4, size * 4))
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, size * 4 - 1, size * 4 - 1], radius=size * 4 * 185 / 824, fill=255)
+    im.putalpha(mask.resize((size, size), Image.LANCZOS))
+    return im
+
+
 def mac_picture(size):
-    """macOS icons are a rounded square with a clear margin around it."""
+    """macOS icons have a clear margin around the rounded square. Elsewhere it fills the whole icon."""
     side = round(size * 824 / 1024)
-    mask = Image.new("L", (side * 4, side * 4))
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, side * 4 - 1, side * 4 - 1], radius=side * 4 * 185 / 824, fill=255)
     out = Image.new("RGBA", (size, size))
-    out.paste(picture(size).resize((side, side), Image.LANCZOS), ((size - side) // 2,) * 2,
-              mask.resize((side, side), Image.LANCZOS))
+    out.paste(rounded(size).resize((side, side), Image.LANCZOS), ((size - side) // 2,) * 2)
     return out
 
 
@@ -78,9 +86,9 @@ def save(images, path, **options):
 
 def main():
     ico = [16, 20, 24, 32, 40, 48, 64, 128, 256]
-    save([picture(s) for s in ico], "packaging/pcvalley.ico", sizes=[(s, s) for s in ico])
+    save([rounded(s) for s in ico], "packaging/pcvalley.ico", sizes=[(s, s) for s in ico])
     save([mac_picture(s) for s in (32, 64, 128, 256, 512, 1024)], "packaging/pcvalley.icns")
-    picture(256).save(os.path.join(ROOT, "game/assets/sprites/icon.png"), optimize=True)
+    rounded(256).save(os.path.join(ROOT, "game/assets/sprites/icon.png"), optimize=True)
 
 
 if __name__ == "__main__":
