@@ -160,7 +160,9 @@ jobs:
 
   macos:
     name: macOS
-    runs-on: macos-latest
+    # An Intel Mac: GitHub's Apple Silicon Macs are often all busy, and then the job gives up after 15 minutes. It still
+    # builds the app for both kinds of Mac, but can only run the Intel half.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
         with:
@@ -170,14 +172,15 @@ jobs:
       - name: Build, sign and pack PCValley.app
         run: sh tools/package-macos.sh
 
-      - name: Headless run (title, settings, play), on Apple Silicon and Intel
+      - name: Headless run (title, settings, play), on each kind of Mac this machine can run
         env:
           HOME: ${{ runner.temp }}/home
         run: |
           mkdir -p "$HOME/.pcvalley"
           printf 'lang=en\nfirstLaunchDone=1\n' > "$HOME/.pcvalley/settings.txt"
           touch "$HOME/.pcvalley/firstLaunchDone"
-          # The Intel half runs through Rosetta. Without Rosetta on the runner, it is only built.
+          # An Intel Mac can't run the Apple Silicon half, and an Apple Silicon Mac runs the Intel half only through
+          # Rosetta. A half that can't run here is only built.
           for ARCH in arm64 x86_64; do
             if ! arch -$ARCH /usr/bin/true; then echo "::warning::$ARCH can't run here"; continue; fi
             # No --game: this also checks that the program finds the game folder inside the .app.
