@@ -199,7 +199,9 @@ jobs:
           sleep 20
           screencapture -x "$RUNNER_TEMP/macos-window.png" || echo "screencapture failed"
           pgrep -x PCValley || echo "::warning::the app is not running"
-          osascript -e 'tell application id "io.github.pcvalley.pcvalley" to quit' || echo "quit request failed"
+          # The game turns the request down and then closes by itself, so osascript reports "User canceled". Whether
+          # the app is gone is what counts.
+          osascript -e 'tell application id "io.github.pcvalley.pcvalley" to quit' 2>/dev/null || true
           sleep 3
           if pgrep -x PCValley; then echo "::warning::the app did not quit"; pkill -x PCValley; fi
           cat "$RUNNER_TEMP/macos-window.log" || true
