@@ -22,7 +22,8 @@ let BLOCKED = {
 let FLOOR = {
     g: "grass", f: "flower", p: "path", s: "sand", w: "water", T: "grass", b: "grass", r: "grass",
     Z: "grass",
-    l: "roof_left_end", n: "roof_right_end", L: "roof_left_end_low", N: "roof_right_end_low",
+    // The top corners of a roof are see-through beside the slope, so they stand on grass like a tree (OVERLAY).
+    l: "grass", n: "grass", L: "roof_left_end_low", N: "roof_right_end_low",
     u: "roof_mid_top", v: "roof_mid_bottom",
     h: "wall_brick", x: "shop_wall", D: "path", t: "floor_tile", W: "wall_wood",
     F: "floor_wood", E: "floor_wood", C: "floor_tile", S: "floor_tile", K: "floor_tile",
@@ -33,6 +34,8 @@ let FLOOR = {
 // Extra sprites drawn on top of a tile: [sprite, dx, dy].
 let OVERLAY = {
     T: [["tree", -8, -16]],
+    l: [["roof_left_end", 0, 0]],
+    n: [["roof_right_end", 0, 0]],
     b: [["bush", 0, 0]],
     r: [["rock", 0, 0]],
     D: [["door", 0, 0]],
