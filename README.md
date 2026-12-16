@@ -94,8 +94,8 @@ To get the game in the applications menu, with its icon in the menu and the task
 `packaging/add-to-menu.sh` after building (`--remove` takes it out again). The Linux download has the same
 script next to the program.
 
-`tools/package-appimage.sh` packs the game into one file, `dist/PCValley-x86_64.AppImage`, which runs on most Linux
-systems without installing anything. Make it executable and start it. `--add-to-menu` and `--remove-from-menu` manage
+`tools/package-appimage.sh` packs the game into one file, `dist/PCValley-x86_64.AppImage` (`PCValley-aarch64.AppImage`
+on 64-bit ARM), which runs on most Linux systems without installing anything. Make it executable and start it. `--add-to-menu` and `--remove-from-menu` manage
 its menu entry; run `--add-to-menu` again after moving the file.
 
 ### macOS

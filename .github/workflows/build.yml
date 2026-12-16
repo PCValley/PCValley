@@ -1,8 +1,8 @@
 name: Build
 
 # Builds every platform we support whenever the code changes on main, and for pull requests.
-#   linux    Release build for Linux, with headless tests and the translation check.
-#   appimage The same game as one file that runs on most Linux systems (tools/package-appimage.sh).
+#   linux    Release build for Linux, with headless tests and the translation check. For x86_64 and aarch64 (64-bit ARM).
+#   appimage The same game as one file that runs on most Linux systems (tools/package-appimage.sh). Both kinds too.
 #   dev      Developer build for Linux (the on-screen debug line and the crash trace).
 #   windows  Windows package, cross-compiled on Linux by tools/package-windows.sh.
 #   macos    PCValley.app for Intel and Apple Silicon, with headless runs, a windowed run and a package.
@@ -23,8 +23,16 @@ concurrency:
 
 jobs:
   linux:
-    name: Linux release
-    runs-on: ubuntu-latest
+    name: Linux release (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,18 +70,26 @@ jobs:
           mkdir -p dist/PCValley-Linux
           cp build/pcvalley packaging/add-to-menu.sh dist/PCValley-Linux/
           cp -r game dist/PCValley-Linux/game
-          tar -C dist -czf dist/PCValley-Linux.tar.gz PCValley-Linux
+          tar -C dist -czf dist/PCValley-Linux-${{ matrix.arch }}.tar.gz PCValley-Linux
 
       - uses: actions/upload-artifact@v7
         with:
-          name: PCValley-Linux
-          path: dist/PCValley-Linux.tar.gz
+          name: PCValley-Linux-${{ matrix.arch }}
+          path: dist/PCValley-Linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
   appimage:
-    name: Linux AppImage
+    name: Linux AppImage (${{ matrix.arch }})
     # An old Ubuntu on purpose: the AppImage runs on systems as new as the one it was built on, or newer.
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -98,12 +114,12 @@ jobs:
         run: |
           mkdir -p "$HOME/.pcvalley"
           # No --game: this also checks that the program finds the game folder inside the AppImage.
-          ./dist/PCValley-x86_64.AppImage --headless --frames 300 --keys "x*5,e,x*5"
+          ./dist/PCValley-${{ matrix.arch }}.AppImage --headless --frames 300 --keys "x*5,e,x*5"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: PCValley-AppImage
-          path: dist/PCValley-x86_64.AppImage
+          name: PCValley-AppImage-${{ matrix.arch }}
+          path: dist/PCValley-${{ matrix.arch }}.AppImage
           if-no-files-found: error
 
   dev:
