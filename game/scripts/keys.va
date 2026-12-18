@@ -11,7 +11,13 @@ let KEY_RESERVED = ["f11", "enter"]
 // PlayStation pad, lb and rb are L1 and R1, and start is Options. The stick and the D-pad always move.
 let PAD_ACTIONS = ["e", "esc", "f5", "q", "r", "l"]
 let PAD_DEFAULT = {e: "a", esc: "b", r: "x", f5: "y", q: "lb", l: "start"}
-// The Controls screen: one row per action, then RESET and BACK. `pad` is true on the Controller screen.
+// How fast a held D-pad or stick direction scrolls a list, in game updates (60 a second): the first repeat after
+// `delay`, then one every `every`. The Controller screen steps through them.
+let PAD_REPEAT_CHOICES = ["off", "slow", "normal", "fast"]
+let PAD_REPEAT = {off: {delay: 0, every: 1}, slow: {delay: 30, every: 8}, normal: {delay: 24, every: 5}, fast: {delay: 16, every: 3}}
+let PAD_REPEAT_NAME = {off: "OFF", slow: "SLOW", normal: "NORMAL", fast: "FAST"}
+// The Controls screen: one row per action, then RESET and BACK. The Controller screen has HOLD TO SCROLL before RESET.
+// `pad` is true on the Controller screen.
 let CTRL = {sel: 0, waiting: false, note: "", pad: false}
 
 // Applies the saved keys and buttons. Runs at start-up, before any screen reads a key.
@@ -22,6 +28,28 @@ fn keys_apply() {
     for action in PAD_ACTIONS {
         pad_bind(action, setting_get("pad_" + action, PAD_DEFAULT[action]))
     }
+    pad_repeat_apply()
+}
+
+// The saved scroll speed, or "normal".
+fn pad_repeat_choice() {
+    let choice = setting_get("padRepeat", "normal")
+    if index_of(PAD_REPEAT_CHOICES, choice) < 0 { return "normal" }
+    return choice
+}
+
+fn pad_repeat_apply() {
+    let r = PAD_REPEAT[pad_repeat_choice()]
+    pad_repeat(r.delay, r.every)
+}
+
+// Moves to the next or previous scroll speed, and saves it.
+fn pad_repeat_step(step) {
+    let n = len(PAD_REPEAT_CHOICES)
+    let i = index_of(PAD_REPEAT_CHOICES, pad_repeat_choice())
+    setting_set("padRepeat", PAD_REPEAT_CHOICES[(i + step + n) % n])
+    settings_save()
+    pad_repeat_apply()
 }
 
 // Gives `button` to `action`. If another action had that button, it takes the button this action had.
@@ -74,9 +102,19 @@ fn key_reset() {
     settings_save()
 }
 
-// Rows on the Controls screen: the actions, then RESET KEYS and BACK.
+// Rows on the Controls screen: the actions, then RESET KEYS and BACK. The Controller screen adds HOLD TO SCROLL.
 fn controls_rows() {
-    return len(controls_actions()) + 2
+    if CTRL.pad { return len(PAD_ACTIONS) + 3 }
+    return len(KEY_ACTIONS) + 2
+}
+
+// What row i is: "action", "scroll", "reset" or "back".
+fn controls_row_kind(i) {
+    let n = len(controls_actions())
+    if i < n { return "action" }
+    if CTRL.pad && i == n { return "scroll" }
+    if i == controls_rows() - 1 { return "back" }
+    return "reset"
 }
 
 fn controls_enter() {
@@ -125,17 +163,23 @@ fn controls_update() {
         return
     }
     let rows = controls_rows()
-    let n = len(controls_actions())
     if key_pressed("up") { CTRL.sel = (CTRL.sel + rows - 1) % rows }
     if key_pressed("down") { CTRL.sel = (CTRL.sel + 1) % rows }
+    let kind = controls_row_kind(CTRL.sel)
+    if kind == "scroll" {
+        // Left, right or E step through the speeds, like the other settings.
+        if key_pressed("left") { pad_repeat_step(-1) }
+        if key_pressed("right") || key_pressed("e") || key_pressed("enter") { pad_repeat_step(1) }
+        return
+    }
     if key_pressed("e") || key_pressed("enter") {
-        if CTRL.sel < n {
+        if kind == "action" {
             CTRL.waiting = true
             CTRL.note = ""
-        } else if CTRL.sel == n && CTRL.pad {
+        } else if kind == "reset" && CTRL.pad {
             pad_reset()
             CTRL.note = T("BUTTONS RESET.")
-        } else if CTRL.sel == n {
+        } else if kind == "reset" {
             key_reset()
             CTRL.note = T("KEYS RESET.")
         } else {
@@ -160,7 +204,10 @@ fn controls_draw() {
     for i in 0..rows {
         let y = top + i * MENU_PITCH * z
         if CTRL.sel == i { menu_highlight(x - 8 * z, y, 316 * z) }
-        if i < n && CTRL.pad {
+        let kind = controls_row_kind(i)
+        if kind == "scroll" {
+            draw_text(T("HOLD TO SCROLL") + ":  " + T(PAD_REPEAT_NAME[pad_repeat_choice()]), x, y, rgb(240, 240, 240), z)
+        } else if i < n && CTRL.pad {
             // The button's picture, for the kind of pad in use. An action can have no button.
             let action = actions[i]
             draw_text(T(KEY_NAME[action]), x, y, rgb(240, 240, 240), z)
@@ -178,9 +225,9 @@ fn controls_draw() {
             let shown = key_binding(action)
             if CTRL.waiting && CTRL.sel == i { shown = "?" }
             draw_text(shown, x + 200 * z, y, rgb(255, 230, 120), z)
-        } else if i == n && CTRL.pad {
+        } else if kind == "reset" && CTRL.pad {
             draw_text(T("RESET BUTTONS"), x, y, rgb(240, 240, 240), z)
-        } else if i == n {
+        } else if kind == "reset" {
             draw_text(T("RESET KEYS"), x, y, rgb(240, 240, 240), z)
         } else {
             draw_text(T("BACK"), x, y, rgb(240, 240, 240), z)

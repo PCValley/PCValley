@@ -93,6 +93,8 @@ uses is swapped with the old one, so no two actions share a key.
 | Start / Options             | `L` (achievements) |
 
 The buttons can be changed in Settings > Controller. RB / R1 and Back / the touchpad are free to use there.
+Holding the D-pad or the stick in a direction scrolls lists. **Hold to scroll** on the same page sets how fast: Off,
+Slow, Normal or Fast.
 
 Gamepads work on Linux (kernel joystick), Windows (Xbox-style controllers through XInput), macOS (Game Controller) and
 the PS4.
