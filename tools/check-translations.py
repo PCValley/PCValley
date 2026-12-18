@@ -35,6 +35,7 @@ RENDER = os.path.join(ROOT, "engine", "src", "render")
 NOT_TRANSLATED = {
     "MRRP", "MRAOWWW", "MROEWWW", "MRAAAOOWWWWWW", "MRWA", "macOS", "Windows", "WINDOWS", "DEV ", " DEV",
     "PC VALLEY", "PC VALLEY TECH", "CATENGINE ", "NORDIC FORGE", "VEXA SYSTEMS", "TAURO LABS",
+    "PCVL00001",  # the PS4 title ID, looked up in the Homebrew Store list
 }
 MAP_ART = re.compile(r"^[WFTtSCKQVBYPJLhoOZgwsrEXVp ]+$")
 
@@ -50,12 +51,12 @@ def english_texts():
     for path in sorted(glob.glob(os.path.join(SCRIPTS, "*.va"))):
         if path.endswith("language.va"):
             continue
-        text = re.sub(r"//[^\n]*", "", read(path))
+        text = re.sub(r"(?<!:)//[^\n]*", "", read(path))  # not the // in "https://"
         for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', text):
             t = m.group(1)
             if not re.search(r"[A-Z]{2,}", t) or re.fullmatch(r"[a-z_0-9]+", t):
                 continue
-            if t in NOT_TRANSLATED or MAP_ART.match(t):
+            if t in NOT_TRANSLATED or MAP_ART.match(t) or "://" in t:  # web addresses aren't shown
                 continue
             found.add(t)
     return found

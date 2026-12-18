@@ -80,7 +80,13 @@ fn settings_rows() {
     if SETT.page == "text" { return ["language", "font", "back"] }
     if SETT.page == "display" { return ["display", "back"] }
     if SETT.page == "audio" { return ["music", "sound", "meow", "back"] }
-    if SETT.page == "about" { return ["a_gv", "a_gb", "a_gd", "a_ev", "a_eb", "a_ed", "back"] }
+    if SETT.page == "about" {
+        let about = ["a_gv", "a_gb", "a_gd", "a_ev", "a_eb", "a_ed"]
+        // The PS4 can look for a newer version (update.va).
+        if platform_name() == "ps4" { push(about, "updates") }
+        push(about, "back")
+        return about
+    }
     // Display only has the Linux window system to choose. Controls changes keyboard keys, and the PS4 has none.
     let rows = ["c_text"]
     if platform_name() == "linux" { push(rows, "c_display") }
@@ -101,7 +107,7 @@ fn settings_row_height(id) {
 
 // The rows that change a value, as opposed to opening something.
 fn settings_is_value(id) {
-    return index_of(["language", "font", "display", "music", "sound", "meow"], id) >= 0
+    return index_of(["language", "font", "display", "music", "sound", "meow", "updates"], id) >= 0
 }
 
 fn settings_label(id) {
@@ -128,6 +134,11 @@ fn settings_label(id) {
     if id == "display" {
         // Only Linux shows this row: other systems have one window system.
         return T("DISPLAY") + ":  " + DISPLAY_NAME[setting_get("backend", "auto")]
+    }
+    if id == "updates" {
+        let name = T("ON")
+        if setting_get("updateCheck", "on") == "off" { name = T("OFF") }
+        return T("CHECK FOR UPDATES") + ":  " + name
     }
     if id == "music" {
         let name = T("ON")
@@ -177,6 +188,12 @@ fn settings_change(id, step) {
             setting_set("sound", "off")
         }
         sound_apply()
+    } else if id == "updates" {
+        if setting_get("updateCheck", "on") == "off" {
+            setting_set("updateCheck", "on")
+        } else {
+            setting_set("updateCheck", "off")
+        }
     } else if id == "meow" {
         if setting_get("meow", "cat") == "cat" {
             setting_set("meow", "chip")

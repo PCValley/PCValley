@@ -20,6 +20,7 @@ import "sound.va"
 import "keys.va"
 import "secret.va"
 import "achievements.va"
+import "update.va"
 
 fn init() {
   sound_init()

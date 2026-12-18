@@ -182,6 +182,7 @@ fn menu_confirm_new(i) {
 }
 
 fn menu_update() {
+    update_check_tick()
     let items = menu_items()
     if MENU.sel >= len(items) { MENU.sel = len(items) - 1 }
     if key_pressed("down") { MENU.sel = (MENU.sel + 1) % len(items) }
@@ -263,6 +264,7 @@ fn menu_draw() {
         if i == MENU.sel { menu_highlight(SCREEN_W / 2 - 80 * ZOOM, y, 160 * ZOOM) }
         draw_text(T(items[i]), (SCREEN_W - text_width(T(items[i]), ZOOM)) / 2, y, rgb(240, 240, 240), ZOOM)
     }
+    update_draw()
     let hint = T("{DPAD_V}  {E}: SELECT")
     draw_text(hint, (SCREEN_W - text_width(hint, ZOOM)) / 2, SCREEN_H - 20 * ZOOM, rgb(150, 150, 170), ZOOM)
 

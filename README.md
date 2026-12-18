@@ -202,6 +202,12 @@ Copy the `.pkg` to the console (for example by GoldHEN's FTP server, to `/data/p
 Package Installer. The game is played with the controller. Saves and settings go to `/data/pcvalley`, which FTP can
 reach too.
 
+Players can also get it from the Homebrew Store (4.7 or newer) by adding
+`https://pcvalley.github.io/PCValley-PS4-Store/APPS.json` as a source: see
+[PCValley-PS4-Store](https://github.com/PCValley/PCValley-PS4-Store), which publishes each new release there. The game
+reads the same list when it starts, and the title screen says when a newer version is out; the player then reinstalls it
+from the store. Settings > About > Check for updates turns that off.
+
 ### Developer build
 
 Add `-DPCVALLEY_DEV_BUILD=ON` to show the developer warning and the on-screen debug line.

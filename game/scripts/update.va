@@ -1,0 +1,114 @@
+// Tells PS4 players when a newer PCValley is out. The game reads the list the Homebrew Store reads
+// (PCValley/PCValley-PS4-Store) and, if its version is newer than this one, the title screen says so. Updating is
+// done in the Homebrew Store: the player reinstalls PCValley there.
+//
+// The list is written by that repository's workflow, one entry per line, with "title_id" before "version":
+//   "https://.../PCValley-PS4.pkg": {"title_id": "PCVL00001", "name": "PCValley", "version": "0.1.0-alpha.6", ...}
+
+let UPDATE_LIST = "https://pcvalley.github.io/PCValley-PS4-Store/APPS.json"
+let UPDATE_TITLE_ID = "PCVL00001"
+// `newer` is the newer version, or "" when there is none (yet). `done` is true once the list was read or failed.
+let UPD = {newer: "", done: false}
+
+// True where the game asks: on the PS4, when the player hasn't turned it off in Settings > About.
+fn update_check_enabled() {
+    return platform_name() == "ps4" && web_supported() && setting_get("updateCheck", "on") == "on"
+}
+
+// Called on the title screen. The first call starts the download; later ones pick up the result.
+fn update_check_tick() {
+    if UPD.done || !update_check_enabled() { return }
+    let text = web_get(UPDATE_LIST)
+    if text == nil { return }
+    UPD.done = true
+    if type(text) != "string" {
+        print("update check: " + web_error(UPDATE_LIST))
+        return
+    }
+    let latest = update_version_in(text)
+    if latest != "" && version_newer(latest, GAME_VERSION) { UPD.newer = latest }
+}
+
+// The version listed for this game, or "" if the list doesn't have it.
+fn update_version_in(text) {
+    let after_id = split(text, "\"title_id\": \"" + UPDATE_TITLE_ID + "\"")
+    if len(after_id) < 2 { return "" }
+    let after_key = split(after_id[1], "\"version\": \"")
+    if len(after_key) < 2 { return "" }
+    return split(after_key[1], "\"")[0]
+}
+
+// Compares versions such as "0.1.0", "0.1.0-alpha.5" and "1.2": the numbers first, then a release counts as newer
+// than its pre-releases, and pre-releases compare part by part ("alpha.10" is newer than "alpha.9", "beta" than
+// "alpha"). Returns true if a is newer than b.
+fn version_newer(a, b) {
+    return version_compare(a, b) > 0
+}
+
+fn version_compare(a, b) {
+    let pa = version_split(a)
+    let pb = version_split(b)
+    let c = version_compare_parts(pa.core, pb.core)
+    if c != 0 { return c }
+    // 1.0 is newer than 1.0-alpha.
+    if len(pa.pre) == 0 && len(pb.pre) == 0 { return 0 }
+    if len(pa.pre) == 0 { return 1 }
+    if len(pb.pre) == 0 { return -1 }
+    return version_compare_parts(pa.pre, pb.pre)
+}
+
+// "0.1.0-alpha.5" -> {core: ["0", "1", "0"], pre: ["alpha", "5"]}
+fn version_split(v) {
+    let dash = split(v, "-")
+    let pre = ""
+    for i in 1..len(dash) {
+        if i > 1 { pre = pre + "-" }
+        pre = pre + dash[i]
+    }
+    let out = {core: split(dash[0], "."), pre: []}
+    if pre != "" { out.pre = split(pre, ".") }
+    return out
+}
+
+// Part by part: numbers by value, words by text, and a number before a word. A missing part counts as 0 in the
+// numbers and comes first in a pre-release.
+fn version_compare_parts(a, b) {
+    let n = max(len(a), len(b))
+    for i in 0..n {
+        if i >= len(a) { return version_missing(b[i]) }
+        if i >= len(b) { return -version_missing(a[i]) }
+        let x = num(a[i])
+        let y = num(b[i])
+        if x != nil && y != nil {
+            if x > y { return 1 }
+            if x < y { return -1 }
+        } else if x != nil {
+            return -1
+        } else if y != nil {
+            return 1
+        } else if a[i] > b[i] {
+            return 1
+        } else if a[i] < b[i] {
+            return -1
+        }
+    }
+    return 0
+}
+
+// How a part that only one side has compares: -1 if the other side is older for lacking it, else 0 (a missing
+// number is a 0).
+fn version_missing(part) {
+    let x = num(part)
+    if x != nil && x == 0 { return 0 }
+    return -1
+}
+
+// The two lines on the title screen, between the title and the menu.
+fn update_draw() {
+    if UPD.newer == "" { return }
+    let line1 = TF("VERSION {0} IS OUT.", [UPD.newer])
+    let line2 = T("REINSTALL PCVALLEY FROM THE HOMEBREW STORE.")
+    let y = SCREEN_H / 4 + 32 * ZOOM
+    draw_text(line1, (SCREEN_W - text_width(line1, ZOOM)) / 2, y, rgb(255, 230, 120), ZOOM)
+    draw_text(line2, (SCREEN_W - text_width(line2, ZOOM)) / 2, y + 10 * ZOOM, rgb(255, 230, 120), ZOOM)
+}
