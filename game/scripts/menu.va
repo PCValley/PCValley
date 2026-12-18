@@ -50,7 +50,8 @@ fn menu_items() {
     if len(list_saves()) > 0 { push(items, "ALL SAVES") }
     push(items, "NEW GAME")
     push(items, "SETTINGS")
-    push(items, "QUIT")
+    // A PS4 game is closed from the console's own menu. Quitting by itself makes the PS4 report a crash.
+    if platform_name() != "ps4" { push(items, "QUIT") }
     return items
 }
 

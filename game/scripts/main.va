@@ -99,7 +99,8 @@ fn update(dt) {
     return
   }
   if key_pressed("esc") {
-    menu_open("MENU", ["SAVE GAME", "SAVE AND QUIT", "SAVE AS NEW SAVE", "SAVE AND GO TO MAIN MENU", "MAIN MENU", "SETTINGS", "EXIT", "BACK"], pause_pick)
+    PAUSE_ITEMS = pause_items()
+    menu_open("MENU", PAUSE_ITEMS, pause_pick)
     return
   }
   world_update(dt)
@@ -108,23 +109,37 @@ fn update(dt) {
   if key_pressed("e") { interact() }
 }
 
+// The pause menu's rows. A PS4 game is closed from the console's own menu: quitting by itself makes the PS4 report a
+// crash, so the rows that quit are left out there.
+let PAUSE_ITEMS = []
+
+fn pause_items() {
+  let items = ["SAVE GAME"]
+  if platform_name() != "ps4" { push(items, "SAVE AND QUIT") }
+  for item in ["SAVE AS NEW SAVE", "SAVE AND GO TO MAIN MENU", "MAIN MENU", "SETTINGS"] { push(items, item) }
+  if platform_name() != "ps4" { push(items, "EXIT") }
+  push(items, "BACK")
+  return items
+}
+
 fn pause_pick(i) {
-  if i == 0 {
+  let item = PAUSE_ITEMS[i]
+  if item == "SAVE GAME" {
     save_game()
     message(["GAME SAVED."])
-  } else if i == 1 {
+  } else if item == "SAVE AND QUIT" {
     save_game()
     quit()
-  } else if i == 2 {
+  } else if item == "SAVE AS NEW SAVE" {
     save_as_new()
-  } else if i == 3 {
+  } else if item == "SAVE AND GO TO MAIN MENU" {
     save_game()
     menu_enter()
-  } else if i == 4 {
+  } else if item == "MAIN MENU" {
     menu_enter()
-  } else if i == 5 {
+  } else if item == "SETTINGS" {
     settings_enter_from_game()
-  } else if i == 6 {
+  } else if item == "EXIT" {
     menu_open("EXIT THE GAME?", ["EXIT WITHOUT SAVING", "CANCEL"], exit_pick)
   }
 }

@@ -81,7 +81,15 @@ fn settings_rows() {
     if SETT.page == "display" { return ["display", "back"] }
     if SETT.page == "audio" { return ["music", "sound", "meow", "back"] }
     if SETT.page == "about" { return ["a_gv", "a_gb", "a_gd", "a_ev", "a_eb", "a_ed", "back"] }
-    return ["c_text", "c_display", "c_audio", "c_controls", "c_about", "back"]
+    // Display only has the Linux window system to choose. Controls changes keyboard keys, and the PS4 has none.
+    let rows = ["c_text"]
+    if platform_name() == "linux" { push(rows, "c_display") }
+    push(rows, "c_audio")
+    if platform_name() != "ps4" { push(rows, "c_controls") }
+    push(rows, "c_pad")
+    push(rows, "c_about")
+    push(rows, "back")
+    return rows
 }
 
 // Height of a settings row, in design units: the same pitch as every other menu. The language row is taller, so its
@@ -101,6 +109,7 @@ fn settings_label(id) {
     if id == "c_display" { return T("DISPLAY") }
     if id == "c_audio" { return T("AUDIO") }
     if id == "c_controls" { return T("CONTROLS") }
+    if id == "c_pad" { return T("CONTROLLER") }
     if id == "c_about" { return T("ABOUT") }
     if id == "back" { return T("BACK") }
     // The About rows: the game's version, build and date, then the engine's. Its name is the same in every language.
@@ -117,10 +126,8 @@ fn settings_label(id) {
         return T("FONT") + ":  " + font_name
     }
     if id == "display" {
-        // Windows has one window system, so there is nothing to choose there.
-        let shown = DISPLAY_NAME[setting_get("backend", "auto")]
-        if platform_name() == "windows" { shown = "WINDOWS" }
-        return T("DISPLAY") + ":  " + shown
+        // Only Linux shows this row: other systems have one window system.
+        return T("DISPLAY") + ":  " + DISPLAY_NAME[setting_get("backend", "auto")]
     }
     if id == "music" {
         let name = T("ON")
@@ -144,7 +151,7 @@ fn settings_change(id, step) {
         let i = index_of(LANGUAGES, LANG.code)
         LANG.code = LANGUAGES[(i + step + len(LANGUAGES)) % len(LANGUAGES)]
         setting_set("lang", LANG.code)
-    } else if id == "display" && platform_name() != "windows" {
+    } else if id == "display" {
         let current = setting_get("backend", "auto")
         let i = index_of(DISPLAY_CHOICES, current)
         if i < 0 { i = 0 }
@@ -186,6 +193,8 @@ fn settings_open(id) {
         settings_back()
     } else if id == "c_controls" {
         controls_enter()
+    } else if id == "c_pad" {
+        controls_enter_pad()
     } else if id == "c_text" || id == "c_display" || id == "c_audio" || id == "c_about" {
         SETT.parent = SETT.sel
         if id == "c_text" { SETT.page = "text" }

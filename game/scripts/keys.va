@@ -1,19 +1,55 @@
-// Keyboard controls. The scripts ask for an action by its name (key_pressed("e")). The player picks the
-// physical key for each action on the Controls screen, and the engine maps keys to actions (key_bind).
+// Keyboard and controller controls. The scripts ask for an action by its name (key_pressed("e")). The player picks the
+// physical key for each action on the Controls screen, and the controller button on the Controller screen. The engine
+// maps keys and buttons to actions (key_bind, pad_bind).
 
 // The actions, in the order the Controls screen lists them. Each name is also the default key.
 let KEY_ACTIONS = ["up", "down", "left", "right", "e", "esc", "f5", "q", "r", "l"]
 let KEY_NAME = {up: "UP", down: "DOWN", left: "LEFT", right: "RIGHT", e: "INTERACT", esc: "MENU", f5: "SAVE", q: "ROTATE LEFT", r: "ROTATE RIGHT", l: "ACHIEVEMENTS"}
 // Keys that can't be chosen: F11 is fullscreen, and Enter confirms in every menu.
 let KEY_RESERVED = ["f11", "enter"]
-// The Controls screen: one row per action, then RESET KEYS and BACK.
-let CTRL = {sel: 0, waiting: false, note: ""}
+// Controller buttons, named by their place on the pad: a, b, x and y are Cross, Circle, Square and Triangle on a
+// PlayStation pad, lb and rb are L1 and R1, and start is Options. The stick and the D-pad always move.
+let PAD_ACTIONS = ["e", "esc", "f5", "q", "r", "l"]
+let PAD_DEFAULT = {e: "a", esc: "b", r: "x", f5: "y", q: "lb", l: "start"}
+// The Controls screen: one row per action, then RESET and BACK. `pad` is true on the Controller screen.
+let CTRL = {sel: 0, waiting: false, note: "", pad: false}
 
-// Applies the saved keys. Runs at start-up, before any screen reads a key.
+// Applies the saved keys and buttons. Runs at start-up, before any screen reads a key.
 fn keys_apply() {
     for action in KEY_ACTIONS {
         key_bind(action, setting_get("key_" + action, action))
     }
+    for action in PAD_ACTIONS {
+        pad_bind(action, setting_get("pad_" + action, PAD_DEFAULT[action]))
+    }
+}
+
+// Gives `button` to `action`. If another action had that button, it takes the button this action had.
+fn pad_set(action, button) {
+    let old = pad_binding(action)
+    for other in PAD_ACTIONS {
+        if other != action && pad_binding(other) == button {
+            pad_bind(other, old)
+            setting_set("pad_" + other, old)
+        }
+    }
+    pad_bind(action, button)
+    setting_set("pad_" + action, button)
+    settings_save()
+}
+
+fn pad_reset() {
+    for action in PAD_ACTIONS {
+        pad_bind(action, PAD_DEFAULT[action])
+        setting_set("pad_" + action, PAD_DEFAULT[action])
+    }
+    settings_save()
+}
+
+// The actions on the screen that is open.
+fn controls_actions() {
+    if CTRL.pad { return PAD_ACTIONS }
+    return KEY_ACTIONS
 }
 
 // Gives `physical` to `action`. If another action had that key, it takes the key this action had.
@@ -40,7 +76,7 @@ fn key_reset() {
 
 // Rows on the Controls screen: the actions, then RESET KEYS and BACK.
 fn controls_rows() {
-    return len(KEY_ACTIONS) + 2
+    return len(controls_actions()) + 2
 }
 
 fn controls_enter() {
@@ -48,9 +84,27 @@ fn controls_enter() {
     CTRL.sel = 0
     CTRL.waiting = false
     CTRL.note = ""
+    CTRL.pad = false
+}
+
+fn controls_enter_pad() {
+    controls_enter()
+    CTRL.pad = true
 }
 
 fn controls_update() {
+    if CTRL.waiting && CTRL.pad {
+        // The next button pressed becomes the new button. Escape on a keyboard cancels.
+        if key_capture() == "esc" {
+            CTRL.waiting = false
+            return
+        }
+        let b = pad_capture()
+        if b == nil { return }
+        pad_set(PAD_ACTIONS[CTRL.sel], b)
+        CTRL.waiting = false
+        return
+    }
     if CTRL.waiting {
         // The next key pressed becomes the new key. Escape cancels.
         let k = key_capture()
@@ -71,13 +125,16 @@ fn controls_update() {
         return
     }
     let rows = controls_rows()
-    let n = len(KEY_ACTIONS)
+    let n = len(controls_actions())
     if key_pressed("up") { CTRL.sel = (CTRL.sel + rows - 1) % rows }
     if key_pressed("down") { CTRL.sel = (CTRL.sel + 1) % rows }
     if key_pressed("e") || key_pressed("enter") {
         if CTRL.sel < n {
             CTRL.waiting = true
             CTRL.note = ""
+        } else if CTRL.sel == n && CTRL.pad {
+            pad_reset()
+            CTRL.note = T("BUTTONS RESET.")
         } else if CTRL.sel == n {
             key_reset()
             CTRL.note = T("KEYS RESET.")
@@ -91,22 +148,38 @@ fn controls_draw() {
     menu_background()
     let z = ZOOM
     let title = T("CONTROLS")
+    if CTRL.pad { title = T("CONTROLLER") }
     draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 12 - 2 * menu_shift() * z, rgb(255, 220, 120), 2 * z)
 
     let x = SCREEN_W / 2 - 150 * z
     let rows = controls_rows()
-    let n = len(KEY_ACTIONS)
+    let actions = controls_actions()
+    let n = len(actions)
     let top = SCREEN_H * 0.19
     menu_panel_rows(SCREEN_W / 2 - 166 * z, top, 332 * z, rows)
     for i in 0..rows {
         let y = top + i * MENU_PITCH * z
         if CTRL.sel == i { menu_highlight(x - 8 * z, y, 316 * z) }
-        if i < n {
-            let action = KEY_ACTIONS[i]
+        if i < n && CTRL.pad {
+            // The button's picture, for the kind of pad in use. An action can have no button.
+            let action = actions[i]
+            draw_text(T(KEY_NAME[action]), x, y, rgb(240, 240, 240), z)
+            let button = pad_binding(action)
+            if CTRL.waiting && CTRL.sel == i {
+                draw_text("?", x + 200 * z, y, rgb(255, 230, 120), z)
+            } else if button == "" {
+                draw_text("-", x + 200 * z, y, rgb(255, 230, 120), z)
+            } else {
+                draw_sprite(pad_glyph(button), x + 200 * z, y - z, false, z)
+            }
+        } else if i < n {
+            let action = actions[i]
             draw_text(T(KEY_NAME[action]), x, y, rgb(240, 240, 240), z)
             let shown = key_binding(action)
             if CTRL.waiting && CTRL.sel == i { shown = "?" }
             draw_text(shown, x + 200 * z, y, rgb(255, 230, 120), z)
+        } else if i == n && CTRL.pad {
+            draw_text(T("RESET BUTTONS"), x, y, rgb(240, 240, 240), z)
         } else if i == n {
             draw_text(T("RESET KEYS"), x, y, rgb(240, 240, 240), z)
         } else {
@@ -115,7 +188,9 @@ fn controls_draw() {
     }
     // The bottom line shows what to do, or the result of the last change, so the panel stays clear of it.
     let hint = T("{E}: CHANGE  {ESC}: BACK")
-    if CTRL.waiting {
+    if CTRL.waiting && CTRL.pad {
+        hint = TF("PRESS A BUTTON FOR {0}.", [T(KEY_NAME[PAD_ACTIONS[CTRL.sel]])])
+    } else if CTRL.waiting {
         hint = TF("PRESS A KEY FOR {0}. {ESC} CANCELS.", [T(KEY_NAME[KEY_ACTIONS[CTRL.sel]])])
     } else if CTRL.note != "" {
         hint = CTRL.note

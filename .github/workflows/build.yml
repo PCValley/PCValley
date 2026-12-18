@@ -6,6 +6,7 @@ name: Build
 #   dev      Developer build for Linux (the on-screen debug line and the crash trace).
 #   windows  Windows package, cross-compiled on Linux by tools/package-windows.sh.
 #   macos    PCValley.app for Intel and Apple Silicon, with headless runs, a windowed run and a package.
+#   ps4      PS4 package (experimental), built on Linux by tools/package-ps4.sh. Built only: it can't run here.
 # Xbox is not here yet: its build needs the Microsoft GDK, which runs on Windows only.
 
 on:
@@ -172,6 +173,42 @@ jobs:
         with:
           name: PCValley-Windows
           path: dist/PCValley-Windows.zip
+          if-no-files-found: error
+
+  ps4:
+    name: PS4 package (experimental)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake clang lld
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build and pack the PS4 version
+        env:
+          PCVALLEY_CACHE: ${{ runner.temp }}/pcvalley-ps4
+        run: sh tools/package-ps4.sh
+
+      - name: Check the package
+        # The package tool checks its hashes and signatures. Every line it prints should start with [OK].
+        run: |
+          dotnet "$RUNNER_TEMP/pcvalley-ps4/pkgtool/out/PkgTool.Core.dll" pkg_validate dist/PCValley-PS4.pkg > validate.txt
+          cat validate.txt
+          if grep -v '^\[OK\]' validate.txt; then exit 1; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PCValley-PS4
+          path: dist/PCValley-PS4.pkg
           if-no-files-found: error
 
   macos:

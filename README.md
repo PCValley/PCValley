@@ -7,6 +7,7 @@
 </p>
 
 <p align="center">
+  <a href="#platform-support">Platforms</a> ·
   <a href="#building">Building</a> ·
   <a href="#controls">Controls</a> ·
   <a href="#sound">Sound</a> ·
@@ -28,6 +29,40 @@ Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you c
 
 All files, fonts, music and assets of this game are made with Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then please leave the issues page if you are not planning to document an actual issue I (and Claude) need to fix. Issues that can't be reproduced or are only 'this is vibecoded' will be closed. If you want to test it out, I will not stop you, but if you want to hate, I will not take your issues seriously unless they are proven real with it documented and tested by me. AI-generated issues and PR's (in a sense where the body and head for one has been written fully by AI) will not be accepted, despite it being absurd from my side. Thanks.
 
+## Platform Support
+
+"Played" means a person has played that build on that system. "CI" means GitHub Actions builds it on every change, and
+"runs headless" means it also starts the game without a window there and plays a short recorded session.
+
+| Platform | Download | Status | Tested |
+| --- | --- | --- | --- |
+| Linux, x86-64 | `PCValley-Linux-x86_64.tar.gz`, `PCValley-x86_64.AppImage` | Supported | Played on Fedora with GNOME (Wayland). CI builds both and runs them headless. |
+| Linux, ARM64 (aarch64) | `PCValley-Linux-aarch64.tar.gz`, `PCValley-aarch64.AppImage` | New | CI builds both on ARM and runs them headless. Not played on real ARM hardware yet. |
+| Windows, x86-64 | `PCValley-Windows.zip` | Supported | Played on Windows. CI builds it (cross-compiled on Linux) but can't run it. |
+| macOS 11 or newer, Intel and Apple Silicon | `PCValley-macOS.zip` (one app for both) | Untested | CI builds it, runs the Intel half headless, and opens its window. The Apple Silicon half is only built. Not played on a real Mac yet. |
+| PS4 and PS4 Pro, with homebrew (GoldHEN) | `PCValley-PS4.pkg` | Experimental | Played on a PS4 Pro with GoldHEN: display, controller, sound and saves all work. Not played on a base PS4 yet. CI builds and checks the package. |
+| Xbox | none | Not yet | Needs Microsoft's GDK, which runs on Windows only. |
+
+What each platform has:
+
+| | Linux | Windows | macOS | PS4 |
+| --- | --- | --- | --- | --- |
+| Display | Window or fullscreen, on Wayland or X11 (chosen in Settings > Display) | Window or fullscreen | Window or fullscreen | Full screen, 1080p |
+| Keyboard and mouse | Yes, also on Cyrillic layouts | Yes | Yes | No |
+| Controller | Any the kernel sees as a joystick; Xbox or PlayStation buttons shown by its name | Xbox-style pads (XInput), shown with Xbox buttons | Xbox, PlayStation and other pads (Game Controller) | The DualShock 4 |
+| Sound | PulseAudio or PipeWire, when `libpulse-simple` is installed | Yes | Yes | Yes |
+| Saves and settings | `~/.pcvalley` | Beside the `.exe` | `~/.pcvalley` | `/data/pcvalley`, reachable by FTP |
+| Icon | In the window; in the app menu after `--add-to-menu` | In the `.exe` | In the `.app` | On the home screen |
+| Quitting | From the game's menus | From the game's menus | From the game's menus, or Cmd+Q | From the PS4's own menu (the PS button) |
+
+Known limits:
+- **macOS:** the app isn't signed with an Apple developer account, so macOS asks for confirmation the first time:
+  System Settings > Privacy & Security > Open Anyway.
+- **Windows:** PlayStation pads only work if Windows maps them to XInput (for example with Steam running).
+- **PS4:** the PS4 reports a crash when a game closes itself, so the game has no Quit there. A console that confirms
+  with Circle (as Japanese ones do) still confirms with Cross in the game; this can be changed in Settings >
+  Controller.
+
 ## Controls
 
 The keys below are the defaults. Change them in **Settings → Controls**. A key that another action
@@ -47,17 +82,20 @@ uses is swapped with the old one, so no two actions share a key.
 
 ### Gamepad
 
-| Button          | Key   |
-| --------------- | ----- |
-| Left stick / D-pad | Arrows |
-| A               | `E`   |
-| B, Start        | `Esc` |
-| X               | `R`   |
-| Y               | `F5`  |
-| LB              | `Q`   |
-| RB              | `L`   |
+| Button (Xbox / PlayStation) | Key   |
+| --------------------------- | ----- |
+| Left stick / D-pad          | Arrows |
+| A / Cross                   | `E`   |
+| B / Circle                  | `Esc` |
+| X / Square                  | `R`   |
+| Y / Triangle                | `F5`  |
+| LB / L1                     | `Q`   |
+| Start / Options             | `L` (achievements) |
 
-Gamepads work on Linux (kernel joystick), Windows (Xbox-style controllers through XInput) and macOS (Game Controller).
+The buttons can be changed in Settings > Controller. RB / R1 and Back / the touchpad are free to use there.
+
+Gamepads work on Linux (kernel joystick), Windows (Xbox-style controllers through XInput), macOS (Game Controller) and
+the PS4.
 On Windows, plug a controller in before or after starting the game; it's picked up within about
 two seconds.
 
@@ -152,6 +190,16 @@ as one unit.
 `dist/PCValley-Windows.zip`: the `.exe`, the `game` folder and a short readme for players. The first
 run downloads zig with pip, so it needs internet access.
 
+### PS4 (experimental)
+
+For a PS4 or PS4 Pro with homebrew enabled, such as with GoldHEN. `tools/package-ps4.sh` builds the game on Linux with
+the [OpenOrbis PS4 toolchain](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) and writes `dist/PCValley-PS4.pkg`.
+It needs clang, lld, git and the .NET SDK 8 or newer; the first run downloads the toolchain (about 160 MB).
+
+Copy the `.pkg` to the console (for example by GoldHEN's FTP server, to `/data/pkg`) and install it with GoldHEN's
+Package Installer. The game is played with the controller. Saves and settings go to `/data/pcvalley`, which FTP can
+reach too.
+
 ### Developer build
 
 Add `-DPCVALLEY_DEV_BUILD=ON` to show the developer warning and the on-screen debug line.
@@ -165,6 +213,7 @@ effects are defined in [`game/scripts/sound.va`](game/scripts/sound.va).
 - **Linux:** plays through PulseAudio (or PipeWire) when `libpulse-simple` is installed.
 - **Windows:** plays through the built-in wave output.
 - **macOS:** plays through Core Audio.
+- **PS4:** plays through the console's main audio output.
 - **Settings:** music, sound effects and Mars's meows can each be switched on or off.
 
 ## Languages

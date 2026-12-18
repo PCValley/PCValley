@@ -9,6 +9,7 @@ Large sizes show docs/logo.png. Its text can't be read at taskbar size, so sizes
   packaging/pcvalley.ico            Windows: built into pcvalley.exe
   packaging/pcvalley.icns           macOS: the icon of PCValley.app
   game/assets/sprites/icon.png      Linux: the window's icon, and the one for the applications menu
+  packaging/ps4/icon0.png           PS4: the game's tile on the home screen (512x512, square: the PS4 shapes it)
 """
 import os
 
@@ -89,6 +90,12 @@ def main():
     save([rounded(s) for s in ico], "packaging/pcvalley.ico", sizes=[(s, s) for s in ico])
     save([mac_picture(s) for s in (32, 64, 128, 256, 512, 1024)], "packaging/pcvalley.icns")
     rounded(256).save(os.path.join(ROOT, "game/assets/sprites/icon.png"), optimize=True)
+    ps4_icon()
+
+
+def ps4_icon():
+    os.makedirs(os.path.join(ROOT, "packaging/ps4"), exist_ok=True)
+    picture(512).convert("RGB").save(os.path.join(ROOT, "packaging/ps4/icon0.png"), optimize=True)
 
 
 if __name__ == "__main__":
