@@ -109,6 +109,7 @@ two seconds.
 
 - **Walking:** push the joystick in the bottom left corner. A small push walks slowly.
 - **Doing things:** a button at the bottom right says what you can do where you stand, such as BUY PARTS or SLEEP.
+- **Achievements:** the trophy at the top right, beside MENU.
 - **Menus:** tap a row, and drag long lists. BACK closes the menu.
 - **Messages and fishing:** tap anywhere.
 
