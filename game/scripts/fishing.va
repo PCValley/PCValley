@@ -65,10 +65,11 @@ fn fishing_draw() {
   let x = (SCREEN_W - w) / 2
   let y = top / 2 - 20 * z
   // The ripples keep clear of the bar and the text under it, so they never cross the letters.
-  for i in 0..12 {
+  let across = floor(SCREEN_W / z) - 70
+  for i in 1..12 {
     let wy = (20 + i * 18) * z
     if wy < y - 10 * z || wy > y + 76 * z {
-      fill_rect((20 + (i * 37) % 300) * z, wy, 30 * z, 2 * z, rgb(90, 150, 210))
+      fill_rect((20 + (i * 151) % across) * z, wy, 30 * z, 2 * z, rgb(90, 150, 210))
     }
   }
   draw_text(T("FISHING"), 16 * z, 12 * z, rgb(255, 255, 255), 2 * z)

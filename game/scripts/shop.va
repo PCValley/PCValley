@@ -377,7 +377,7 @@ fn bench_ready() {
 
 fn build_open() {
     G.scene = "build"
-    BUILD.cx = 240
+    BUILD.cx = 256
     BUILD.cy = 120
     BUILD.hand = ""
     BUILD.scroll = 0
@@ -409,7 +409,7 @@ fn build_update(dt) {
     if key_down("right") { BUILD.cx += speed }
     if key_down("up") { BUILD.cy -= speed }
     if key_down("down") { BUILD.cy += speed }
-    BUILD.cx = clamp(BUILD.cx, 0, 479)
+    BUILD.cx = clamp(BUILD.cx, 16, 495)
     BUILD.cy = clamp(BUILD.cy, 0, 268)
     // Moving the cursor to the top or bottom edge of the tray scrolls it.
     let most = max(0, len(bench_tray()) - TRAY.rows)
@@ -427,9 +427,24 @@ fn build_update(dt) {
     if key_pressed("e") || key_pressed("enter") { bench_pick() }
 }
 
+// The bench is laid out in units, 270 of them from top to bottom. The case and the tray together reach from 40 to 472, so
+// 256 goes in the middle of the screen. These turn its units into screen pixels.
+fn bench_x(x) {
+    return floor(SCREEN_W / 2 + (x - 256) * ZOOM)
+}
+
+fn bench_y(y) {
+    return floor((SCREEN_H - 270 * ZOOM) / 2 + y * ZOOM)
+}
+
+// A line of text at the foot of the bench, in the middle of the screen, or from the left edge when it is too long.
+fn bench_line(text, y, color) {
+    draw_text(text, max(8 * ZOOM, floor((SCREEN_W - text_width(text, ZOOM)) / 2)), bench_y(y), color, ZOOM)
+}
+
 fn bench_draw_slot(id, z) {
-    let x = z.x * ZOOM
-    let y = z.y * ZOOM
+    let x = bench_x(z.x)
+    let y = bench_y(z.y)
     let w = z.w * ZOOM
     let h = z.h * ZOOM
     let placed = bench_slot(id) != ""
@@ -468,16 +483,16 @@ fn bench_draw_slot(id, z) {
 fn build_draw() {
     let z = ZOOM
     fill_rect(0, 0, SCREEN_W, SCREEN_H, rgb(16, 18, 28))
-    // The table, with planks.
-    fill_rect(0, 18 * z, 480 * z, 214 * z, rgb(122, 84, 52))
-    for i in 0..12 { fill_rect(0, (18 + i * 18) * z, 480 * z, z, rgb(104, 70, 42)) }
-    draw_text(T("WORKBENCH"), 8 * z, 4 * z, rgb(255, 220, 120), z)
+    // The table, with planks. It goes on to both sides of a wide screen.
+    fill_rect(0, bench_y(18), SCREEN_W, 214 * z, rgb(122, 84, 52))
+    for i in 0..12 { fill_rect(0, bench_y(18 + i * 18), SCREEN_W, z, rgb(104, 70, 42)) }
+    draw_text(T("WORKBENCH"), bench_x(40), bench_y(4), rgb(255, 220, 120), z)
     for id in BENCH_DRAW { bench_draw_slot(id, bench_zone(id)) }
 
     // The tray of parts.
-    fill_rect((TRAY.x - 6) * z, 20 * z, 178 * z, 186 * z, rgb(24, 28, 40))
-    stroke_rect((TRAY.x - 6) * z, 20 * z, 178 * z, 186 * z, rgb(240, 220, 150))
-    draw_text(T("YOUR PARTS"), TRAY.x * z, 22 * z, rgb(255, 220, 120), z)
+    fill_rect(bench_x(TRAY.x - 6), bench_y(20), 178 * z, 186 * z, rgb(24, 28, 40))
+    stroke_rect(bench_x(TRAY.x - 6), bench_y(20), 178 * z, 186 * z, rgb(240, 220, 150))
+    draw_text(T("YOUR PARTS"), bench_x(TRAY.x), bench_y(22), rgb(255, 220, 120), z)
     let list = bench_tray()
     let hover = bench_row_index(BUILD.cx, BUILD.cy)
     for r in 0..TRAY.rows {
@@ -485,14 +500,14 @@ fn build_draw() {
         if i >= len(list) { break }
         let id = list[i]
         let y = TRAY.y + r * TRAY.rowH
-        if i == hover { fill_rect(TRAY.x * z, y * z, TRAY.w * z, TRAY.rowH * z, rgb(70, 90, 140)) }
-        draw_sprite("icon_" + PARTS[id].kind, (TRAY.x + 3) * z, (y + 1) * z, false, z)
-        draw_text(T(PARTS[id].name), (TRAY.x + 18) * z, (y + 2) * z, rgb(240, 240, 240), z)
+        if i == hover { fill_rect(bench_x(TRAY.x), bench_y(y), TRAY.w * z, TRAY.rowH * z, rgb(70, 90, 140)) }
+        draw_sprite("icon_" + PARTS[id].kind, bench_x(TRAY.x + 3), bench_y(y + 1), false, z)
+        draw_text(T(PARTS[id].name), bench_x(TRAY.x + 18), bench_y(y + 2), rgb(240, 240, 240), z)
     }
     let auto_lit = rgb(60, 80, 130)
     if bench_inside(AUTO, BUILD.cx, BUILD.cy) { auto_lit = rgb(90, 120, 190) }
-    fill_rect(AUTO.x * z, AUTO.y * z, AUTO.w * z, AUTO.h * z, auto_lit)
-    draw_text(T("AUTO-PLACE"), (AUTO.x + 6) * z, (AUTO.y + 2) * z, rgb(230, 235, 255), z)
+    fill_rect(bench_x(AUTO.x), bench_y(AUTO.y), AUTO.w * z, AUTO.h * z, auto_lit)
+    draw_text(T("AUTO-PLACE"), bench_x(AUTO.x + 6), bench_y(AUTO.y + 2), rgb(230, 235, 255), z)
 
     // The status lines at the foot of the screen.
     let cost = 0
@@ -502,30 +517,30 @@ fn build_draw() {
         score += PARTS[id].perf
         cost += PARTS[id].cost
     }
-    fill_rect(0, 232 * z, SCREEN_W, SCREEN_H - 232 * z, rgb(16, 18, 28))
-    draw_text(BUILD.note, 8 * z, 233 * z, rgb(255, 230, 120), z)
-    draw_text(TF("SCORE {0}   PC PRICE AT COUNTER: {1}", [score, money_str(floor(cost * PC_MARKUP))]),
-              8 * z, 245 * z, rgb(180, 220, 180), z)
+    fill_rect(0, bench_y(232), SCREEN_W, SCREEN_H - bench_y(232), rgb(16, 18, 28))
+    bench_line(BUILD.note, 233, rgb(255, 230, 120))
+    bench_line(TF("SCORE {0}   PC PRICE AT COUNTER: {1}", [score, money_str(floor(cost * PC_MARKUP))]), 245,
+               rgb(180, 220, 180))
     // Once the required parts are in, the bottom line says how to assemble the PC.
     if bench_ready() {
-        draw_text(T("ALL IN. PRESS {E} ON THE POWER BUTTON TO ASSEMBLE."), 8 * z, 258 * z, rgb(160, 255, 170), z)
+        bench_line(T("ALL IN. PRESS {E} ON THE POWER BUTTON TO ASSEMBLE."), 258, rgb(160, 255, 170))
     } else {
-        draw_text(T("ARROWS: MOVE   {E}: PICK UP / PUT DOWN   {ESC}: BACK"), 8 * z, 258 * z, rgb(140, 140, 160), z)
+        bench_line(T("ARROWS: MOVE   {E}: PICK UP / PUT DOWN   {ESC}: BACK"), 258, rgb(140, 140, 160))
     }
 
     // The part in your hand follows the cursor.
     if BUILD.hand != "" {
         let name = T(PARTS[BUILD.hand].name)
-        let cx = BUILD.cx * z
-        let cy = BUILD.cy * z
+        let cx = bench_x(BUILD.cx)
+        let cy = bench_y(BUILD.cy)
         fill_rect(cx + 8 * z, cy + 4 * z, text_width(name, z) + 26 * z, 14 * z, rgb(30, 36, 52))
         stroke_rect(cx + 8 * z, cy + 4 * z, text_width(name, z) + 26 * z, 14 * z, rgb(240, 220, 150))
         draw_sprite("icon_" + PARTS[BUILD.hand].kind, cx + 11 * z, cy + 7 * z, false, z)
         draw_text(name, cx + 25 * z, cy + 8 * z, rgb(240, 240, 240), z)
     }
     // The pointer, drawn last.
-    fill_rect(BUILD.cx * z, BUILD.cy * z, 2 * z, 9 * z, rgb(255, 255, 255))
-    fill_rect(BUILD.cx * z, BUILD.cy * z, 6 * z, 2 * z, rgb(255, 255, 255))
+    fill_rect(bench_x(BUILD.cx), bench_y(BUILD.cy), 2 * z, 9 * z, rgb(255, 255, 255))
+    fill_rect(bench_x(BUILD.cx), bench_y(BUILD.cy), 6 * z, 2 * z, rgb(255, 255, 255))
 }
 
 // The shop's current size. MAPS.shop always holds it.
