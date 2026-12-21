@@ -7,6 +7,7 @@ name: Build
 #   windows  Windows package, cross-compiled on Linux by tools/package-windows.sh.
 #   macos    PCValley.app for Intel and Apple Silicon, with headless runs, a windowed run and a package.
 #   ps4      PS4 package (experimental), built on Linux by tools/package-ps4.sh. Built only: it can't run here.
+#   android  Android package (experimental), signed with a throwaway test key. Built and checked only, not run.
 # Xbox is not here yet: its build needs the Microsoft GDK, which runs on Windows only.
 
 on:
@@ -209,6 +210,42 @@ jobs:
         with:
           name: PCValley-PS4
           path: dist/PCValley-PS4.pkg
+          if-no-files-found: error
+
+  android:
+    name: Android package (experimental)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install the Android SDK parts
+        # The runner usually has all three already, and then this does nothing.
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;29.0.14206865" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Build and pack the Android version
+        # Each run makes its own test key, so this package can't update an installed game. Release packages are signed
+        # by hand with tools/package-android.sh --release.
+        env:
+          PCVALLEY_CACHE: ${{ runner.temp }}/pcvalley-android
+        run: sh tools/package-android.sh
+
+      - name: Check the package
+        run: |
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$TOOLS/zipalign" -c -P 16 4 dist/PCValley-Android.apk
+          "$TOOLS/apksigner" verify --verbose dist/PCValley-Android.apk
+          "$TOOLS/aapt2" dump badging dist/PCValley-Android.apk | tee badging.txt
+          grep -q "^native-code: 'arm64-v8a' 'x86_64'" badging.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PCValley-Android
+          path: dist/PCValley-Android.apk
           if-no-files-found: error
 
   macos:

@@ -5,9 +5,12 @@
 # Needs the Android SDK (in $ANDROID_HOME, or ~/Android/Sdk) with a platform, build-tools and the NDK below, and also a
 # JDK, CMake and zip. Gradle isn't used.
 #
-# Android only updates an app with a package signed by the same key. PCVALLEY_KEYSTORE and PCVALLEY_KEYSTORE_PASS choose
-# the key (its alias is "pcvalley"). Without them a test key is made once and kept in the cache.
+# Android only updates an app with a package signed by the same key. A test key is made once and kept in the cache.
+# --release signs with the release key instead: android-release.keystore in ~/.config/pcvalley (or in
+# $PCVALLEY_KEY_DIR), with its password in android-release.pass beside it and "pcvalley" as its alias. Keep both files
+# out of the repository, and keep a copy: without them, players can't update to a new version.
 # Usage: tools/package-android.sh   (the cache defaults to ~/.cache/pcvalley-android)
+#        tools/package-android.sh --release
 #        ABIS=x86_64 tools/package-android.sh   (a quicker build for one kind of processor, for testing)
 set -eu
 
@@ -16,6 +19,7 @@ CACHE="${PCVALLEY_CACHE:-$HOME/.cache/pcvalley-android}"
 SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
 OUT="$ROOT/dist/PCValley-Android.apk"
 STAGE="$CACHE/apk"
+KEYS="${PCVALLEY_KEY_DIR:-$HOME/.config/pcvalley}"
 SRC="$ROOT/packaging/android"
 
 NDK="$SDK/ndk/29.0.14206865"
@@ -27,6 +31,21 @@ TARGET_SDK=36  # Android 16
 for need in "$NDK" "$PLATFORM" "$TOOLS"; do
     [ -e "$need" ] || { echo "missing: $need (install it with Android's sdkmanager)" >&2; exit 1; }
 done
+
+case "${1:-}" in
+    --release)
+        KIND="release key"
+        KEYSTORE="$KEYS/android-release.keystore"
+        PASS="$KEYS/android-release.pass"
+        for need in "$KEYSTORE" "$PASS"; do
+            [ -f "$need" ] || { echo "missing: $need (the release key)" >&2; exit 1; }
+        done ;;
+    "")
+        KIND="test key"
+        KEYSTORE="$CACHE/test.keystore"
+        PASS="$CACHE/test.pass" ;;
+    *) echo "unknown option: $1" >&2; exit 1 ;;
+esac
 
 rm -rf "$STAGE"
 mkdir -p "$STAGE/lib" "$STAGE/assets" "$STAGE/classes" "$ROOT/dist"
@@ -66,16 +85,12 @@ javac -nowarn -Xlint:-options --release 11 -classpath "$PLATFORM" -d "$STAGE/cla
 # 4. Pack and sign. The libraries are stored as they are (-0), because Android loads them from inside the package.
 (cd "$STAGE" && zip -q -X base.apk classes.dex && zip -q -X -0 -r base.apk lib)
 "$TOOLS/zipalign" -f -P 16 4 "$STAGE/base.apk" "$STAGE/aligned.apk"
-if [ -z "${PCVALLEY_KEYSTORE:-}" ]; then
-    PCVALLEY_KEYSTORE="$CACHE/test.keystore"
-    PCVALLEY_KEYSTORE_PASS=pcvalley
-    if [ ! -f "$PCVALLEY_KEYSTORE" ]; then
-        keytool -genkeypair -keystore "$PCVALLEY_KEYSTORE" -storepass pcvalley -alias pcvalley -keyalg RSA \
-            -keysize 2048 -validity 10000 -dname "CN=PCValley test build" 2>/dev/null
-    fi
+if [ "$KIND" = "test key" ]; then
+    echo pcvalley > "$PASS"
+    [ -f "$KEYSTORE" ] || keytool -genkeypair -keystore "$KEYSTORE" -storepass:file "$PASS" -alias pcvalley \
+        -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=PCValley test build" 2>/dev/null
 fi
-export PCVALLEY_KEYSTORE_PASS
-"$TOOLS/apksigner" sign --ks "$PCVALLEY_KEYSTORE" --ks-key-alias pcvalley --ks-pass env:PCVALLEY_KEYSTORE_PASS \
+"$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias pcvalley --ks-pass "file:$PASS" \
     --out "$OUT" "$STAGE/aligned.apk"
 rm -f "$OUT.idsig"
-echo "Packed: $OUT ($VERSION, version code $CODE)"
+echo "Packed: $OUT ($VERSION, version code $CODE, signed with the $KIND)"

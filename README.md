@@ -41,19 +41,20 @@ All files, fonts, music and assets of this game are made with Claude Opus 5.5. I
 | Windows, x86-64 | `PCValley-Windows.zip` | Supported | Played on Windows. CI builds it (cross-compiled on Linux) but can't run it. |
 | macOS 11 or newer, Intel and Apple Silicon | `PCValley-macOS.zip` (one app for both) | Untested | CI builds it, runs the Intel half headless, and opens its window. The Apple Silicon half is only built. Not played on a real Mac yet. |
 | PS4 and PS4 Pro, with homebrew (GoldHEN) | `PCValley-PS4.pkg` | Experimental | Played on a PS4 Pro with GoldHEN: display, controller, sound and saves all work. Not played on a base PS4 yet. CI builds and checks the package. |
+| Android 8 or newer, 64-bit phones and tablets | `PCValley-Android.apk` | Experimental | Played on a Pixel 11 Pro with Android 17: display, touch controls, sound and saves work. Not played with a controller or keyboard, or on other devices, yet. CI builds and checks the package. |
 | Xbox | none | Not yet | Needs Microsoft's GDK, which runs on Windows only. |
 
 What each platform has:
 
-| | Linux | Windows | macOS | PS4 |
-| --- | --- | --- | --- | --- |
-| Display | Window or fullscreen, on Wayland or X11 (chosen in Settings > Display) | Window or fullscreen | Window or fullscreen | Full screen, 1080p |
-| Keyboard and mouse | Yes, also on Cyrillic layouts | Yes | Yes | No |
-| Controller | Any the kernel sees as a joystick; Xbox or PlayStation buttons shown by its name | Xbox-style pads (XInput), shown with Xbox buttons | Xbox, PlayStation and other pads (Game Controller) | The DualShock 4 |
-| Sound | PulseAudio or PipeWire, when `libpulse-simple` is installed | Yes | Yes | Yes |
-| Saves and settings | `~/.pcvalley` | Beside the `.exe` | `~/.pcvalley` | `/data/pcvalley`, reachable by FTP |
-| Icon | In the window; in the app menu after `--add-to-menu` | In the `.exe` | In the `.app` | On the home screen |
-| Quitting | From the game's menus | From the game's menus | From the game's menus, or Cmd+Q | From the PS4's own menu (the PS button) |
+| | Linux | Windows | macOS | PS4 | Android |
+| --- | --- | --- | --- | --- | --- |
+| Display | Window or fullscreen, on Wayland or X11 (chosen in Settings > Display) | Window or fullscreen | Window or fullscreen | Full screen, 1080p | Full screen, sideways |
+| Keyboard and mouse | Yes, also on Cyrillic layouts | Yes | Yes | No | Touch controls on the screen; keyboards (untested), no mouse |
+| Controller | Any the kernel sees as a joystick; Xbox or PlayStation buttons shown by its name | Xbox-style pads (XInput), shown with Xbox buttons | Xbox, PlayStation and other pads (Game Controller) | The DualShock 4 | Controllers that Android supports (untested) |
+| Sound | PulseAudio or PipeWire, when `libpulse-simple` is installed | Yes | Yes | Yes | Yes |
+| Saves and settings | `~/.pcvalley` | Beside the `.exe` | `~/.pcvalley` | `/data/pcvalley`, reachable by FTP | In the app's own storage; uninstalling the app deletes them |
+| Icon | In the window; in the app menu after `--add-to-menu` | In the `.exe` | In the `.app` | On the home screen | On the home screen, also as a themed icon |
+| Quitting | From the game's menus | From the game's menus | From the game's menus, or Cmd+Q | From the PS4's own menu (the PS button) | From the game's menus |
 
 Known limits:
 - **macOS:** the app isn't signed with an Apple developer account, so macOS asks for confirmation the first time:
@@ -62,6 +63,8 @@ Known limits:
 - **PS4:** the PS4 reports a crash when a game closes itself, so the game has no Quit there. A console that confirms
   with Circle (as Japanese ones do) still confirms with Cross in the game; this can be changed in Settings >
   Controller.
+- **Android:** the package isn't in an app store, so Android asks you to allow installing it. Only touch has
+  been tried by a player so far, not a controller or a keyboard.
 
 ## Controls
 
@@ -98,8 +101,15 @@ Slow, Normal or Fast.
 
 Gamepads work on Linux (kernel joystick), Windows (Xbox-style controllers through XInput), macOS (Game Controller) and
 the PS4.
+On Android they should work too, but nobody has tried one yet.
 On Windows, plug a controller in before or after starting the game; it's picked up within about
 two seconds.
+
+### Touch (Android)
+
+The game shows a gamepad on the screen: the D-pad on the left, and A, B, X, Y, LB and Start on the right. They do what
+the table above says. It hides when you use a controller or a keyboard, and comes back when you touch the screen.
+Android's Back button or gesture works as `Esc`. The game saves by itself when you leave the app while playing.
 
 ## Building
 
@@ -208,6 +218,23 @@ Players can also get it from the Homebrew Store (4.7 or newer) by adding
 reads the same list when it starts, and the title screen says when a newer version is out; the player then reinstalls it
 from the store. Settings > About > Check for updates turns that off.
 
+### Android (experimental)
+
+For 64-bit phones and tablets with Android 8 or newer. `tools/package-android.sh` builds `dist/PCValley-Android.apk`
+without Gradle. It needs a JDK (11 or newer), CMake, zip and the Android SDK, in `$ANDROID_HOME` or `~/Android/Sdk`,
+with these parts:
+
+```sh
+sdkmanager "ndk;29.0.14206865" "platforms;android-36" "build-tools;36.0.0"
+```
+
+To install the package, open it on the phone, or turn on USB debugging and run
+`adb install -r dist/PCValley-Android.apk`.
+
+Android only updates an app when the new package is signed with the same key. The script signs with a test key that it
+makes on your computer, so your package can't update one from the releases page: uninstall that one first, which deletes
+its saves. `--release` signs with the project's release key, which isn't in this repository.
+
 ### Developer build
 
 Add `-DPCVALLEY_DEV_BUILD=ON` to show the developer warning and the on-screen debug line.
@@ -222,6 +249,7 @@ effects are defined in [`game/scripts/sound.va`](game/scripts/sound.va).
 - **Windows:** plays through the built-in wave output.
 - **macOS:** plays through Core Audio.
 - **PS4:** plays through the console's main audio output.
+- **Android:** plays through AAudio, and stops while you are in another app.
 - **Settings:** music, sound effects and Mars's meows can each be switched on or off.
 
 ## Languages
