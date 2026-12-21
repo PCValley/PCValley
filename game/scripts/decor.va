@@ -38,6 +38,16 @@ fn spot_free(tx, ty, id) {
   return true
 }
 
+// True if the solid piece `id` with its top-left tile at (tx, ty) would stand on the player, who couldn't walk away. The
+// player's feet are the same box as in blocked_at.
+fn on_player(tx, ty, id) {
+  let f = FURN[id]
+  if f.solid != true { return false }
+  let x = tx * TILE
+  let y = ty * TILE
+  return G.px + 9 >= x && G.px < x + f.w * TILE && G.py + 15 >= y && G.py + 8 < y + f.h * TILE
+}
+
 // Turns the carried piece a quarter turn: step 1 is clockwise (R), step -1 counter-clockwise (Q).
 fn rotate_held(step) {
   if DECOR.held == nil { return }
@@ -51,7 +61,90 @@ fn rotate_held(step) {
   }
 }
 
+// ---- decorating by touch
+//
+// Dragging a piece moves it. Tapping one takes it in hand, where buttons turn it and put it down. A piece in hand also
+// moves to wherever the player taps.
+//
+// on: a finger is moving the piece in hand. gx, gy: how far the piece's top-left tile is from the finger's tile.
+// moved: it went to another tile, so lifting the finger puts it down.
+let DECOR_TOUCH = {on: false, moved: false, gx: 0, gy: 0, inside: false}
+
+// True when the piece in hand can be put down where it is.
+fn decor_fits() {
+  let key = decor_key(DECOR.cx, DECOR.cy)
+  let layer = FURN[DECOR.held].layer
+  if layer == "floor" { return is_floor(tile_at(DECOR.cx, DECOR.cy)) && !has(G.carpets, key) }
+  if layer == "top" {
+    let origin = furn_origin(DECOR.cx, DECOR.cy)
+    return origin != nil && FURN[G.furn[origin]].top == true && !has(G.candles, key)
+  }
+  return spot_free(DECOR.cx, DECOR.cy, DECOR.held) && !on_player(DECOR.cx, DECOR.cy, DECOR.held)
+}
+
+fn decor_touch() {
+  let d = DECOR_TOUCH
+  let cam = camera()
+  let tx = floor((mouse_x() + cam[0]) / (TILE * ZOOM))
+  let ty = floor((mouse_y() + cam[1]) / (TILE * ZOOM))
+  if TOUCH.began {
+    d.on = false
+    d.moved = false
+    d.inside = false
+    d.gx = 0
+    d.gy = 0
+    if DECOR.held != nil {
+      let f = FURN[DECOR.held]
+      d.on = true
+      if tx >= DECOR.cx && tx < DECOR.cx + f.w && ty >= DECOR.cy && ty < DECOR.cy + f.h {
+        d.gx = DECOR.cx - tx
+        d.gy = DECOR.cy - ty
+        d.inside = true
+      }
+    } else {
+      // The top-most thing on this tile, as decor_use picks it.
+      let origin = furn_origin(tx, ty)
+      let key = decor_key(tx, ty)
+      if origin != nil || has(G.candles, key) || has(G.carpets, key) {
+        DECOR.cx = tx
+        DECOR.cy = ty
+        if !has(G.candles, key) && origin != nil {
+          // A bigger piece is held by its top-left tile, wherever the finger is on it.
+          let p = split(origin, ",")
+          DECOR.cx = num(p[0])
+          DECOR.cy = num(p[1])
+        }
+        d.gx = DECOR.cx - tx
+        d.gy = DECOR.cy - ty
+        DECOR.cx = tx
+        DECOR.cy = ty
+        decor_use()
+        DECOR.cx = tx + d.gx
+        DECOR.cy = ty + d.gy
+        d.on = true
+        sound("pick")
+      }
+    }
+  }
+  if !d.on { return }
+  let nx = tx + d.gx
+  let ny = ty + d.gy
+  if (nx != DECOR.cx || ny != DECOR.cy) && is_floor(tile_at(nx, ny)) {
+    DECOR.cx = nx
+    DECOR.cy = ny
+    d.moved = true
+  }
+  if TOUCH.down { return }
+  d.on = false
+  // Lifting the finger puts a moved piece down where it fits. Where it doesn't, it stays in hand, outlined in red.
+  // Tapping the piece in hand puts it down too.
+  if mouse_released("left") && (d.moved || d.inside) {
+    if decor_fits() || !d.moved { decor_use() }
+  }
+}
+
 fn decor_open() {
+  DECOR_TOUCH.on = false
   let t = front_tile()
   DECOR.cx = t.tx
   DECOR.cy = t.ty
@@ -108,7 +201,7 @@ fn decor_use() {
         DECOR.held = nil
       }
     } else {
-      if spot_free(DECOR.cx, DECOR.cy, DECOR.held) {
+      if decor_fits() {
         G.furn[key] = DECOR.held
       sound("build")
         DECOR.held = nil
@@ -130,20 +223,35 @@ fn decor_use() {
   } else if has(G.carpets, key) {
     DECOR.held = G.carpets[key]
     del(G.carpets, key)
-  } else if len(G.furnOwned) > 0 {
-    let items = []
-    for id in G.furnOwned { push(items, T(FURN[id].name)) }
-    push(items, "NOTHING")
-    menu_open("PICK AN ITEM TO PLACE", items, decor_pick)
   } else {
-    message(["BUY FURNITURE AT THE DESK FIRST."])
+    decor_storage()
   }
+}
+
+// Lists the furniture that isn't placed yet, to take one in hand.
+fn decor_storage() {
+  if len(G.furnOwned) == 0 {
+    message(["BUY FURNITURE AT THE DESK FIRST."])
+    return
+  }
+  let items = []
+  for id in G.furnOwned { push(items, T(FURN[id].name)) }
+  push(items, "NOTHING")
+  menu_open("PICK AN ITEM TO PLACE", items, decor_pick)
 }
 
 fn decor_update() {
   if key_pressed("esc") {
     decor_close()
     return
+  }
+  if touch_ui() {
+    // The storage button's key. No action is named after it.
+    if key_pressed("tab") {
+      decor_storage()
+      return
+    }
+    decor_touch()
   }
   let dx = 0
   let dy = 0
@@ -163,7 +271,7 @@ fn decor_draw() {
   let sx = DECOR.cx * t - cam[0]
   let sy = DECOR.cy * t - cam[1]
   if DECOR.held != nil {
-    draw_sprite(FURN[DECOR.held].sprite, sx, sy, false, ZOOM)
+    draw_sprite(FURN[DECOR.held].sprite, sx, sy, false, ZOOM, FURN[DECOR.held].turns)
   }
   let w = 1
   let h = 1
@@ -171,16 +279,56 @@ fn decor_draw() {
     w = FURN[DECOR.held].w
     h = FURN[DECOR.held].h
   }
-  stroke_rect(sx, sy, t * w, t * h, rgb(255, 230, 120))
-  stroke_rect(sx + 1, sy + 1, t * w - 2, t * h - 2, rgb(255, 230, 120))
+  let touch = touch_ui()
+  let line = rgb(255, 230, 120)
+  if touch && DECOR.held != nil && !decor_fits() { line = rgb(255, 90, 80) }
+  // Fingers have no cursor, so only a piece in hand is outlined.
+  if !touch || DECOR.held != nil {
+    stroke_rect(sx, sy, t * w, t * h, line)
+    stroke_rect(sx + 1, sy + 1, t * w - 2, t * h - 2, line)
+  }
 
   let top = view_h()
   fill_rect(0, top, SCREEN_W, hud_h(), rgb(18, 20, 30))
   let help = T("DECORATING   {DPAD}: MOVE   {E}: PICK UP / PUT DOWN   {ESC}: DONE")
   if DECOR.held != nil { help = TF("CARRYING {0}   {DPAD}: MOVE   {E}: PUT DOWN   {Q}/{R}: TURN   {ESC}: DONE", [T(FURN[DECOR.held].name)]) }
+  if touch {
+    let done = hint_label(help, "ESC")
+    if DECOR.held != nil {
+      let words = split(help, "   ")[0]
+      decor_buttons(hint_label(help, "R"), hint_label(help, "E"))
+      help = words
+    } else {
+      help = T("DRAG FURNITURE TO MOVE IT, OR TAP IT TO TURN IT.")
+      if len(G.furnOwned) > 0 { decor_storage_button() }
+    }
+    touch_back(done)
+  }
   // Long help text wraps onto a second line in the bar.
   let lines = wrap_lines([help], SCREEN_W - 16 * ZOOM, ZOOM)
   for i in 0..len(lines) {
     draw_text(lines[i], 8 * ZOOM, top + (5 + i * 12) * ZOOM, rgb(255, 230, 120), ZOOM)
   }
+}
+
+// The buttons for a piece in hand, at the bottom right. They wait while a finger is moving it.
+fn decor_buttons(turn, put) {
+  if DECOR_TOUCH.on { return }
+  let z = ZOOM
+  let right = SCREEN_W - safe_right() - 8 * z
+  let y = view_h() - 32 * z
+  let w = touch_button_width(put)
+  touch_button(put, right - w, y, w, 26 * z, "e", false)
+  // Only pieces that look different from another side can turn.
+  if FURN[DECOR.held].cw == DECOR.held { return }
+  let tw = touch_button_width(turn)
+  touch_button(turn, right - w - tw - 14 * z, y, tw, 26 * z, "r", false)
+}
+
+// Opens the list of furniture that isn't placed yet.
+fn decor_storage_button() {
+  let z = ZOOM
+  let label = T("PICK AN ITEM TO PLACE")
+  let w = touch_button_width(label)
+  touch_button(label, SCREEN_W - safe_right() - 8 * z - w, view_h() - 32 * z, w, 26 * z, "tab", false)
 }

@@ -1,0 +1,211 @@
+// Playing by touch: tapping rows and buttons, dragging long lists, and the joystick that walks. The engine draws the
+// joystick and turns the other finger into mouse_x(), mouse_y() and the left button.
+//
+// Whatever can be tapped is drawn with one of the functions below, which remember where it is (TOUCH.zones). A tap then
+// presses the same action as the key would, so the screens work the same way for keys, controllers and fingers.
+//
+// The workbench and decorating follow the finger themselves, from TOUCH.began on. Settings > Controller can bring back the
+// on-screen gamepad.
+
+// on: fingers touch the game (not the on-screen gamepad), and a finger was the last input.
+// zones: {x, y, w, h, key, row, owner, now}. key: the action a tap presses, or "" for none. row: the row of `owner` it
+// selects first, or -1. now: acts when the finger lands, instead of when it lifts.
+// began: a finger landed in this update, and not on a zone. down: it is still there.
+// wait: updates until a new screen takes taps, so a double tap on OK doesn't also press what opens after it.
+// hit: the zone under the finger. list: the list that dragging scrolls, {owner, most}, or nil.
+let TOUCH = {on: false, layer: "", zones: [], list: nil, down: false, began: false, hit: nil, drag: false, dragged: nil, x: 0, y: 0, from: 0, wait: 0}
+
+fn touch_ui() {
+    return TOUCH.on
+}
+
+// Whether this machine has a touchscreen to choose the controls for.
+fn touch_supported() {
+    return platform_name() == "android" || touch_active()
+}
+
+// "joystick" (tapping and a joystick) or "pad" (the on-screen gamepad).
+fn touch_choice() {
+    if setting_get("touch", "joystick") == "pad" { return "pad" }
+    return "joystick"
+}
+
+fn touch_choice_step() {
+    let next = "pad"
+    if touch_choice() == "pad" { next = "joystick" }
+    setting_set("touch", next)
+    settings_save()
+}
+
+// Tells the engine what fingers do on the screen that is open now.
+fn touch_apply() {
+    let by_pad = touch_choice() == "pad"
+    touch_screen(!by_pad)
+    touch_stick(!by_pad && !ui_busy() && G.scene == "play")
+    TOUCH.on = !by_pad && touch_active()
+}
+
+// Names what is open, so a tap that began on one screen can't end on the next.
+fn touch_layer() {
+    if UI.msg != nil { return "message" }
+    if UI.menu != nil { return "menu " + UI.menu.title }
+    return G.scene
+}
+
+// Runs at the start of every update.
+fn touch_update() {
+    touch_apply()
+    TOUCH.began = false
+    let layer = touch_layer()
+    if !TOUCH.on || layer != TOUCH.layer {
+        TOUCH.layer = layer
+        TOUCH.down = false
+        TOUCH.hit = nil
+        TOUCH.zones = []
+        TOUCH.list = nil
+        TOUCH.wait = 15
+        return
+    }
+    TOUCH.wait = max(0, TOUCH.wait - 1)
+    let x = mouse_x()
+    let y = mouse_y()
+    if mouse_pressed("left") && TOUCH.wait == 0 {
+        TOUCH.down = true
+        TOUCH.drag = false
+        TOUCH.x = x
+        TOUCH.y = y
+        TOUCH.hit = touch_find(x, y)
+        TOUCH.began = TOUCH.hit == nil
+        TOUCH.dragged = TOUCH.list
+        if TOUCH.list != nil { TOUCH.from = TOUCH.list.owner.top }
+        if TOUCH.hit != nil && TOUCH.hit.now {
+            let hit = TOUCH.hit
+            TOUCH.hit = nil
+            TOUCH.down = false
+            touch_fire(hit)
+            return
+        }
+    }
+    if !TOUCH.down { return }
+    // A list moves with the finger, and then lifting it isn't a tap.
+    if TOUCH.dragged != nil {
+        if abs(y - TOUCH.y) > 6 * ZOOM {
+            TOUCH.drag = true
+            TOUCH.hit = nil
+        }
+        if TOUCH.drag {
+            let rows = floor((TOUCH.y - y) / (MENU_PITCH * ZOOM) + 0.5)
+            TOUCH.dragged.owner.top = clamp(TOUCH.from + rows, 0, TOUCH.dragged.most)
+        }
+    }
+    // Sliding off a button lets go of it.
+    if TOUCH.hit != nil && !touch_inside(TOUCH.hit, x, y) { TOUCH.hit = nil }
+    if mouse_released("left") {
+        let hit = TOUCH.hit
+        TOUCH.down = false
+        TOUCH.hit = nil
+        if hit != nil { touch_fire(hit) }
+    } else if !mouse_down("left") {
+        // The system took the finger away.
+        TOUCH.down = false
+        TOUCH.hit = nil
+    }
+}
+
+fn touch_inside(zone, x, y) {
+    return x >= zone.x && y >= zone.y && x < zone.x + zone.w && y < zone.y + zone.h
+}
+
+// The zone drawn last is on top.
+fn touch_find(x, y) {
+    let found = nil
+    for zone in TOUCH.zones {
+        if touch_inside(zone, x, y) { found = zone }
+    }
+    return found
+}
+
+fn touch_fire(zone) {
+    if zone.row >= 0 { zone.owner.sel = zone.row }
+    if zone.key != "" {
+        key_press(zone.key)
+    } else if zone.row >= 0 {
+        sound("tick")
+    }
+}
+
+// Runs before anything is drawn. Drawing fills the zones in again.
+fn touch_draw_begin() {
+    TOUCH.zones = []
+    TOUCH.list = nil
+}
+
+fn touch_zone(x, y, w, h, key) {
+    push(TOUCH.zones, {x: x, y: y, w: w, h: h, key: key, row: -1, owner: nil, now: false})
+}
+
+// The same, but it acts as soon as the finger lands.
+fn touch_zone_now(x, y, w, h, key) {
+    push(TOUCH.zones, {x: x, y: y, w: w, h: h, key: key, row: -1, owner: nil, now: true})
+}
+
+// A list that shows `rows` of `count` rows from owner.top, in a box at (x, y). Dragging scrolls it, and a bar at its right
+// edge shows where it is.
+fn touch_list(owner, count, rows, x, y, w, h) {
+    if !TOUCH.on || count <= rows { return }
+    TOUCH.list = {owner: owner, most: count - rows}
+    let z = ZOOM
+    fill_rect(x + w - 3 * z, y, 2 * z, h, rgb(44, 50, 72))
+    fill_rect(x + w - 3 * z, y + floor(h * owner.top / count), 2 * z, floor(h * rows / count), rgb(240, 220, 150))
+}
+
+// True while the finger is on this row.
+fn touch_row_held(row) {
+    return TOUCH.hit != nil && TOUCH.hit.row == row
+}
+
+fn touch_button(label, x, y, w, h, key, now) {
+    let z = ZOOM
+    let back = rgba(20, 24, 36, 220)
+    if TOUCH.hit != nil && TOUCH.hit.key == key && TOUCH.hit.row < 0 && TOUCH.hit.x == x - 5 * z { back = rgb(70, 90, 140) }
+    fill_rect(x, y, w, h, back)
+    stroke_rect(x, y, w, h, rgb(240, 220, 150))
+    draw_text(label, x + floor((w - text_width(label, z)) / 2), y + floor(h / 2) - (3 + menu_shift()) * z, rgb(255, 240, 200), z)
+    // A finger may miss by a little.
+    let miss = 5 * z
+    if now {
+        touch_zone_now(x - miss, y - miss, w + 2 * miss, h + 2 * miss, key)
+    } else {
+        touch_zone(x - miss, y - miss, w + 2 * miss, h + 2 * miss, key)
+    }
+}
+
+fn touch_button_width(label) {
+    return max(56 * ZOOM, text_width(label, ZOOM) + 18 * ZOOM)
+}
+
+// The button in the top left corner that leaves a screen.
+fn touch_back(label) {
+    if !TOUCH.on { return }
+    touch_button(label, safe_left() + 8 * ZOOM, 8 * ZOOM, touch_button_width(label), 22 * ZOOM, "esc", false)
+}
+
+// While walking: the menu in the top right corner, and what the player can do here in the bottom right one.
+fn touch_play_buttons() {
+    let z = ZOOM
+    let right = SCREEN_W - safe_right() - 8 * z
+    let menu = T("MENU")
+    let w = touch_button_width(menu)
+    touch_button(menu, right - w, 8 * z, w, 22 * z, "esc", false)
+    if G.prompt == nil { return }
+    let label = T(G.prompt)
+    let bw = max(90 * z, text_width(label, z) + 28 * z)
+    touch_button(label, right - bw - 8 * z, view_h() - 48 * z, bw, 36 * z, "e", true)
+}
+
+// The words after a button in a hint: hint_label("{E}: CAST     {ESC}: LEAVE", "ESC") is "LEAVE".
+fn hint_label(text, button) {
+    let parts = split(text, "{" + button + "}: ")
+    if len(parts) < 2 { return "" }
+    return split(parts[1], "  ")[0]
+}

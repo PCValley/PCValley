@@ -63,7 +63,10 @@ fn buy_furniture(id) {
   G.money -= f.price
   sound("buy")
   push(G.furnOwned, id)
-  message([TF("BOUGHT {0}. PRESS {E} ON A FLOOR TILE AT HOME TO DECORATE.", [T(f.name)])])
+  let text = TF("BOUGHT {0}. PRESS {E} ON A FLOOR TILE AT HOME TO DECORATE.", [T(f.name)])
+  // Touch has no {E}: the button on the screen says DECORATE there.
+  if touch_ui() { text = join(split(text, "{E}"), T("DECORATE")) }
+  message([text])
 }
 
 fn expand_house() {

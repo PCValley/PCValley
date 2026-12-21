@@ -21,6 +21,7 @@ import "keys.va"
 import "secret.va"
 import "achievements.va"
 import "update.va"
+import "touch.va"
 
 fn init() {
   sound_init()
@@ -40,6 +41,8 @@ fn init() {
 }
 
 fn update(dt) {
+  // First, because a tap presses keys for the rest of this update.
+  touch_update()
   // The title screen's day-night cycle runs even while a message is open.
   MENU.clock += dt
   ach_tick(dt)
@@ -118,6 +121,8 @@ fn pause_items() {
   let items = ["SAVE GAME"]
   if platform_name() != "ps4" { push(items, "SAVE AND QUIT") }
   for item in ["SAVE AS NEW SAVE", "SAVE AND GO TO MAIN MENU", "MAIN MENU", "SETTINGS"] { push(items, item) }
+  // Keyboards and controllers have a button for these.
+  if touch_ui() { push(items, "ACHIEVEMENTS") }
   if platform_name() != "ps4" { push(items, "EXIT") }
   push(items, "BACK")
   return items
@@ -140,6 +145,8 @@ fn pause_pick(i) {
     menu_enter()
   } else if item == "SETTINGS" {
     settings_enter_from_game()
+  } else if item == "ACHIEVEMENTS" {
+    ach_open()
   } else if item == "EXIT" {
     menu_open("EXIT THE GAME?", ["EXIT WITHOUT SAVING", "CANCEL"], exit_pick)
   }
@@ -160,6 +167,7 @@ fn save_as_new() {
 }
 
 fn draw() {
+  touch_draw_begin()
   if G.scene == "menu" {
     menu_draw()
   } else if G.scene == "language" {
@@ -183,7 +191,11 @@ fn draw() {
   } else {
     draw_world()
     draw_night_overlay()
-    draw_prompt()
+    if touch_ui() {
+      touch_play_buttons()
+    } else {
+      draw_prompt()
+    }
     draw_hud()
   }
   ach_toast_draw()

@@ -282,7 +282,10 @@ fn bench_pick() {
 
 // E while carrying a part: put it into the slot under the cursor if it fits, else keep it in hand.
 fn bench_drop() {
-    let z = bench_zone_at(BUILD.cx, BUILD.cy)
+    bench_drop_in(bench_zone_at(BUILD.cx, BUILD.cy))
+}
+
+fn bench_drop_in(z) {
     if z == nil {
         BUILD.hand = ""
         BUILD.note = T("BACK IN THE TRAY.")
@@ -375,7 +378,162 @@ fn bench_ready() {
     return bench_slot("case") != "" && bench_slot("board") != "" && bench_slot("cpu") != "" && bench_slot("ram") != ""
 }
 
+// ---- the workbench by touch
+//
+// Dragging a part anywhere onto the case puts it in the slot for its kind, and so does tapping it in the tray. Dragging
+// one off the case puts it back in the tray.
+//
+// mode: what the finger is doing: "" (nothing), "part" (carrying), "row" (on a part in a tray that can scroll, so not
+// yet known), "scroll", "auto" or "power". from: the slot the part came out of, or "". x, y: where the finger landed.
+let BENCH_TOUCH = {mode: "", from: "", moved: false, x: 0, y: 0, row: -1, scroll: 0}
+
+// Rows and AUTO-PLACE are taller for fingers, so fewer rows fit.
+fn bench_fit() {
+    if touch_ui() {
+        TRAY.rowH = 21
+        TRAY.rows = 8
+        AUTO.h = 20
+    } else {
+        TRAY.rowH = 13
+        TRAY.rows = 13
+        AUTO.h = 14
+    }
+}
+
+// True when (x, y) is in the box or at most `miss` units beside it.
+fn bench_near(z, x, y, miss) {
+    return x >= z.x - miss && x < z.x + z.w + miss && y >= z.y - miss && y < z.y + z.h + miss
+}
+
+// The slot whose part a finger at (x, y) means, or nil. The small slots come first and may be missed by a little.
+fn bench_touch_slot(x, y) {
+    for z in BENCH_ZONES {
+        if z.id == "power" || bench_slot(z.id) == "" { continue }
+        let miss = 6
+        if z.id == "board" || z.id == "case" { miss = 0 }
+        if bench_near(z, x, y, miss) { return z }
+    }
+    return nil
+}
+
+fn bench_touch_take_row(row) {
+    let list = bench_tray()
+    if row < 0 || row >= len(list) { return }
+    BUILD.hand = list[row]
+    BUILD.note = ""
+    BENCH_TOUCH.from = ""
+    BENCH_TOUCH.mode = "part"
+    sound("pick")
+}
+
+fn bench_touch_begin(x, y) {
+    let t = BENCH_TOUCH
+    t.mode = ""
+    t.moved = false
+    t.x = x
+    t.y = y
+    if bench_near(bench_zone("power"), x, y, 5) {
+        t.mode = "power"
+        return
+    }
+    if bench_inside(AUTO, x, y) {
+        t.mode = "auto"
+        return
+    }
+    let row = bench_row_index(x, y)
+    if row >= 0 {
+        if len(bench_tray()) > TRAY.rows {
+            t.mode = "row"
+            t.row = row
+            t.scroll = BUILD.scroll
+        } else {
+            bench_touch_take_row(row)
+        }
+        return
+    }
+    let z = bench_touch_slot(x, y)
+    if z == nil { return }
+    let why = bench_blockers(z.id)
+    if why != "" {
+        BUILD.note = why
+        return
+    }
+    BUILD.hand = bench_slot(z.id)
+    BUILD.note = ""
+    bench_set(z.id, "")
+    t.from = z.id
+    t.mode = "part"
+    sound("pick")
+}
+
+// Lets go of the part: into its slot, back where it was, or into the tray.
+fn bench_touch_drop(x, y) {
+    let t = BENCH_TOUCH
+    if t.from != "" && !t.moved {
+        // Only touched, so it stays.
+        bench_set(t.from, BUILD.hand)
+        BUILD.hand = ""
+        return
+    }
+    if !t.moved || bench_near(bench_zone("case"), x, y, 10) {
+        bench_drop_in(bench_zone(PARTS[BUILD.hand].kind))
+        // It didn't fit, and the note says why.
+        BUILD.hand = ""
+        return
+    }
+    bench_drop_in(nil)
+}
+
+fn bench_touch() {
+    let t = BENCH_TOUCH
+    // The finger in the bench's units, the other way round from bench_x and bench_y.
+    let x = (mouse_x() - SCREEN_W / 2) / ZOOM + 256
+    let y = (mouse_y() - (SCREEN_H - 270 * ZOOM) / 2) / ZOOM
+    let most = max(0, len(bench_tray()) - TRAY.rows)
+    if BUILD.scroll > most { BUILD.scroll = most }
+    if TOUCH.began {
+        // A part still in hand from a controller goes back first.
+        BUILD.hand = ""
+        bench_touch_begin(x, y)
+    }
+    if t.mode == "" { return }
+    BUILD.cx = x
+    BUILD.cy = y
+    let dx = abs(x - t.x)
+    let dy = abs(y - t.y)
+    if dx > 6 || dy > 6 { t.moved = true }
+    if t.mode == "row" && t.moved {
+        // Sideways takes the part, and up or down scrolls.
+        if dx > dy {
+            bench_touch_take_row(t.row)
+        } else {
+            t.mode = "scroll"
+        }
+    }
+    if t.mode == "scroll" { BUILD.scroll = clamp(t.scroll + floor((t.y - y) / TRAY.rowH + 0.5), 0, most) }
+    if TOUCH.down { return }
+
+    // The finger is gone.
+    let mode = t.mode
+    if !mouse_released("left") {
+        // The system took it away, so nothing was dropped.
+        if mode == "part" && t.from != "" { bench_set(t.from, BUILD.hand) }
+        BUILD.hand = ""
+    } else if mode == "power" {
+        if bench_near(bench_zone("power"), x, y, 8) { bench_power() }
+    } else if mode == "auto" {
+        if bench_near(AUTO, x, y, 5) { bench_auto() }
+    } else if mode == "row" {
+        bench_touch_take_row(t.row)
+        if BUILD.hand != "" { bench_touch_drop(x, y) }
+    } else if mode == "part" {
+        bench_touch_drop(x, y)
+    }
+    t.mode = ""
+}
+
 fn build_open() {
+    BENCH_TOUCH.mode = ""
     G.scene = "build"
     BUILD.cx = 256
     BUILD.cy = 120
@@ -402,6 +560,11 @@ fn build_update(dt) {
             return
         }
         build_close()
+        return
+    }
+    bench_fit()
+    if touch_ui() {
+        bench_touch()
         return
     }
     let speed = 170 * dt
@@ -482,12 +645,22 @@ fn bench_draw_slot(id, z) {
 
 fn build_draw() {
     let z = ZOOM
+    let touch = touch_ui()
+    bench_fit()
     fill_rect(0, 0, SCREEN_W, SCREEN_H, rgb(16, 18, 28))
     // The table, with planks. It goes on to both sides of a wide screen.
     fill_rect(0, bench_y(18), SCREEN_W, 214 * z, rgb(122, 84, 52))
     for i in 0..12 { fill_rect(0, bench_y(18 + i * 18), SCREEN_W, z, rgb(104, 70, 42)) }
-    draw_text(T("WORKBENCH"), bench_x(40), bench_y(4), rgb(255, 220, 120), z)
+    let title_x = bench_x(40)
+    if touch { title_x = max(title_x, safe_left() + 18 * z + touch_button_width(T("BACK"))) }
+    draw_text(T("WORKBENCH"), title_x, bench_y(4), rgb(255, 220, 120), z)
     for id in BENCH_DRAW { bench_draw_slot(id, bench_zone(id)) }
+    if touch && BUILD.hand != "" {
+        // Where the part will go.
+        let s = bench_zone(PARTS[BUILD.hand].kind)
+        stroke_rect(bench_x(s.x), bench_y(s.y), s.w * z, s.h * z, rgb(255, 240, 120))
+        stroke_rect(bench_x(s.x) + z, bench_y(s.y) + z, (s.w - 2) * z, (s.h - 2) * z, rgb(255, 240, 120))
+    }
 
     // The tray of parts.
     fill_rect(bench_x(TRAY.x - 6), bench_y(20), 178 * z, 186 * z, rgb(24, 28, 40))
@@ -495,19 +668,34 @@ fn build_draw() {
     draw_text(T("YOUR PARTS"), bench_x(TRAY.x), bench_y(22), rgb(255, 220, 120), z)
     let list = bench_tray()
     let hover = bench_row_index(BUILD.cx, BUILD.cy)
+    if touch {
+        hover = -1
+        if BENCH_TOUCH.mode == "row" { hover = BENCH_TOUCH.row }
+    }
+    // The text is in the middle of a taller row.
+    let pad = floor((TRAY.rowH - 13) / 2)
     for r in 0..TRAY.rows {
         let i = BUILD.scroll + r
         if i >= len(list) { break }
         let id = list[i]
         let y = TRAY.y + r * TRAY.rowH
         if i == hover { fill_rect(bench_x(TRAY.x), bench_y(y), TRAY.w * z, TRAY.rowH * z, rgb(70, 90, 140)) }
-        draw_sprite("icon_" + PARTS[id].kind, bench_x(TRAY.x + 3), bench_y(y + 1), false, z)
-        draw_text(T(PARTS[id].name), bench_x(TRAY.x + 18), bench_y(y + 2), rgb(240, 240, 240), z)
+        if touch && i != hover { fill_rect(bench_x(TRAY.x), bench_y(y), (TRAY.w - 6) * z, (TRAY.rowH - 2) * z, rgb(38, 45, 68)) }
+        draw_sprite("icon_" + PARTS[id].kind, bench_x(TRAY.x + 3), bench_y(y + 1 + pad), false, z)
+        draw_text(T(PARTS[id].name), bench_x(TRAY.x + 18), bench_y(y + 2 + pad), rgb(240, 240, 240), z)
+    }
+    if touch && len(list) > TRAY.rows {
+        let tall = TRAY.rows * TRAY.rowH * z
+        fill_rect(bench_x(TRAY.x + TRAY.w - 4), bench_y(TRAY.y), 2 * z, tall, rgb(44, 50, 72))
+        fill_rect(bench_x(TRAY.x + TRAY.w - 4), bench_y(TRAY.y) + floor(tall * BUILD.scroll / len(list)), 2 * z,
+                  floor(tall * TRAY.rows / len(list)), rgb(240, 220, 150))
     }
     let auto_lit = rgb(60, 80, 130)
-    if bench_inside(AUTO, BUILD.cx, BUILD.cy) { auto_lit = rgb(90, 120, 190) }
+    let on_auto = bench_inside(AUTO, BUILD.cx, BUILD.cy)
+    if touch { on_auto = BENCH_TOUCH.mode == "auto" }
+    if on_auto { auto_lit = rgb(90, 120, 190) }
     fill_rect(bench_x(AUTO.x), bench_y(AUTO.y), AUTO.w * z, AUTO.h * z, auto_lit)
-    draw_text(T("AUTO-PLACE"), bench_x(AUTO.x + 6), bench_y(AUTO.y + 2), rgb(230, 235, 255), z)
+    draw_text(T("AUTO-PLACE"), bench_x(AUTO.x + 6), bench_y(AUTO.y + 2 + floor((AUTO.h - 14) / 2)), rgb(230, 235, 255), z)
 
     // The status lines at the foot of the screen.
     let cost = 0
@@ -522,7 +710,14 @@ fn build_draw() {
     bench_line(TF("SCORE {0}   PC PRICE AT COUNTER: {1}", [score, money_str(floor(cost * PC_MARKUP))]), 245,
                rgb(180, 220, 180))
     // Once the required parts are in, the bottom line says how to assemble the PC.
-    if bench_ready() {
+    if touch {
+        if bench_ready() {
+            bench_line(TF("ALL IN. TAP {0}.", [T("POWER")]), 258, rgb(160, 255, 170))
+        } else {
+            bench_line(T("DRAG PARTS ONTO THE CASE, OR TAP THEM."), 258, rgb(140, 140, 160))
+        }
+        touch_back(T("BACK"))
+    } else if bench_ready() {
         bench_line(T("ALL IN. PRESS {E} ON THE POWER BUTTON TO ASSEMBLE."), 258, rgb(160, 255, 170))
     } else {
         bench_line(T("ARROWS: MOVE   {E}: PICK UP / PUT DOWN   {ESC}: BACK"), 258, rgb(140, 140, 160))
@@ -533,11 +728,17 @@ fn build_draw() {
         let name = T(PARTS[BUILD.hand].name)
         let cx = bench_x(BUILD.cx)
         let cy = bench_y(BUILD.cy)
+        if touch {
+            // Above the finger, which would hide it.
+            cx -= floor(text_width(name, z) / 2) + 21 * z
+            cy -= 34 * z
+        }
         fill_rect(cx + 8 * z, cy + 4 * z, text_width(name, z) + 26 * z, 14 * z, rgb(30, 36, 52))
         stroke_rect(cx + 8 * z, cy + 4 * z, text_width(name, z) + 26 * z, 14 * z, rgb(240, 220, 150))
         draw_sprite("icon_" + PARTS[BUILD.hand].kind, cx + 11 * z, cy + 7 * z, false, z)
         draw_text(name, cx + 25 * z, cy + 8 * z, rgb(240, 240, 240), z)
     }
+    if touch { return }
     // The pointer, drawn last.
     fill_rect(bench_x(BUILD.cx), bench_y(BUILD.cy), 2 * z, 9 * z, rgb(255, 255, 255))
     fill_rect(bench_x(BUILD.cx), bench_y(BUILD.cy), 6 * z, 2 * z, rgb(255, 255, 255))

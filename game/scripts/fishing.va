@@ -72,7 +72,9 @@ fn fishing_draw() {
       fill_rect((20 + (i * 151) % across) * z, wy, 30 * z, 2 * z, rgb(90, 150, 210))
     }
   }
-  draw_text(T("FISHING"), 16 * z, 12 * z, rgb(255, 255, 255), 2 * z)
+  let title_x = 16 * z
+  if touch_ui() { title_x = floor((SCREEN_W - text_width(T("FISHING"), 2 * z)) / 2) }
+  draw_text(T("FISHING"), title_x, 12 * z, rgb(255, 255, 255), 2 * z)
 
   fill_rect(x, y, w, h, rgb(20, 30, 40))
   let zoneX = x + FISHING.zone * w - FISHING.zoneW * w / 2
@@ -81,6 +83,15 @@ fn fishing_draw() {
   let mx = x + marker() * w
   fill_rect(mx - 2 * z, y - 6 * z, 4 * z, h + 12 * z, rgb(255, 240, 120))
 
-  draw_text(T(FISHING.result), x, y + 40 * z, rgb(240, 240, 240), z)
-  draw_text(T("{E}: CAST / REEL     {ESC}: LEAVE"), x, y + 60 * z, rgb(180, 200, 220), z)
+  let result = FISHING.result
+  let hint = T("{E}: CAST / REEL     {ESC}: LEAVE")
+  if touch_ui() {
+    // Tapping anywhere casts, the moment the finger lands. LEAVE is a button.
+    if result == "PRESS {E} WHEN THE MARKER IS IN THE GREEN" { result = "TAP WHEN THE MARKER IS IN THE GREEN" }
+    touch_zone_now(0, 0, SCREEN_W, SCREEN_H, "e")
+    touch_back(hint_label(hint, "ESC"))
+    hint = ""
+  }
+  draw_text(T(result), x, y + 40 * z, rgb(240, 240, 240), z)
+  draw_text(hint, x, y + 60 * z, rgb(180, 200, 220), z)
 }

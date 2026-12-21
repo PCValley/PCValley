@@ -32,6 +32,7 @@ fn language_pick_update() {
 
 fn language_pick_draw() {
     menu_background()
+    menu_fit(LANG_ROWS, 0)
     let z = ZOOM
     let title = T("CHOOSE YOUR LANGUAGE")
     draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 2 - 112 * z, rgb(255, 220, 120), 2 * z)
@@ -47,12 +48,12 @@ fn language_pick_draw() {
         let y = top + (i % LANG_ROWS) * pitch * z
         let next = 476
         if column + 1 < len(LANG_COLUMNS) { next = LANG_COLUMNS[column + 1] }
-        if LANG_PICK.sel == i { menu_highlight_height(x - 4 * z, y, (next - LANG_COLUMNS[column] - 4) * z, pitch) }
+        menu_row_height(LANG_PICK, i, x - 4 * z, y, (next - LANG_COLUMNS[column] - 4) * z, pitch)
         draw_sprite(LANGUAGE_FLAG[code], x, y + (menu_shift() - 1) * z, false, z)
         draw_text(LANGUAGE_NAME[code], x + 29 * z, y + 3 * z, rgb(240, 240, 240), z)
     }
     let hint = T("{DPAD}  {E}: CONFIRM")
-    draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 12 * z, rgb(150, 150, 170), z)
+    if !touch_ui() { draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 12 * z, rgb(150, 150, 170), z) }
 }
 
 // Opens Settings from the title screen. Closing it goes back there.
@@ -101,7 +102,7 @@ fn settings_rows() {
 // Height of a settings row, in design units: the same pitch as every other menu. The language row is taller, so its
 // highlight goes around the flag (16 units) with 2 units to spare above and below.
 fn settings_row_height(id) {
-    if id == "language" { return 23 }
+    if id == "language" { return max(23, MENU_PITCH) }
     return MENU_PITCH
 }
 
@@ -266,6 +267,8 @@ fn settings_draw() {
     draw_text(title, (SCREEN_W - text_width(title, 2 * z)) / 2, SCREEN_H / 5, rgb(255, 220, 120), 2 * z)
 
     let rows = settings_rows()
+    menu_fit(len(rows), floor(SCREEN_H / z / 2) + 30)
+    touch_back(T("BACK"))
     let width = 300
     let x = SCREEN_W / 2 - 150 * z
     let top = SCREEN_H / 2 - 40 * z
@@ -277,14 +280,14 @@ fn settings_draw() {
     for i in 0..len(rows) {
         let id = rows[i]
         let h = settings_row_height(id)
-        if SETT.sel == i { menu_highlight_height(x - 8 * z, y, (width + 16) * z, h) }
+        menu_row_height(SETT, i, x - 8 * z, y, (width + 16) * z, h)
         if id == "language" {
             // The flag starts 2 units below the top of the highlight, and the name is level with its middle.
             draw_sprite(LANGUAGE_FLAG[LANG.code], x + 4 * z, y + (menu_shift() - 1) * z, false, z)
             let name = T("LANGUAGE") + ":  " + LANGUAGE_NAME[LANG.code]
             draw_text(name, x + 34 * z, y + 3 * z, rgb(240, 240, 240), z)
         } else {
-            draw_text(settings_label(id), x + 4 * z, y, rgb(240, 240, 240), z)
+            draw_text(settings_label(id), x + 4 * z, y + menu_pad() * z, rgb(240, 240, 240), z)
         }
         y += h * z
     }
@@ -294,7 +297,7 @@ fn settings_draw() {
         draw_text(note, (SCREEN_W - text_width(note, z)) / 2, SCREEN_H - 40 * z, rgb(255, 230, 120), z)
     }
     let hint = T("{DPAD_V}  {E}: PICK  {ESC}: BACK")
-    draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
+    if !touch_ui() { draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z) }
 }
 
 // Opens the language screen on first launch.

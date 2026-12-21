@@ -173,6 +173,11 @@ fn sofa_at(tx, ty) {
     return key
 }
 
+fn sign(v) {
+    if v < 0 { return -1 }
+    return 1
+}
+
 fn world_update(dt) {
     let dx = 0
     let dy = 0
@@ -180,6 +185,15 @@ fn world_update(dt) {
     if key_down("right") || key_down("d") { dx += 1 }
     if key_down("up") || key_down("w") { dy -= 1 }
     if key_down("down") || key_down("s") { dy += 1 }
+
+    // The touch joystick walks in any direction, and slower when it is only pushed a little. Close to a straight line
+    // it is one, which makes doors and narrow paths easier.
+    if touch_ui() && (stick_x() != 0 || stick_y() != 0) {
+        dx = stick_x()
+        dy = stick_y()
+        if abs(dx) < 0.25 * abs(dy) { dx = 0 }
+        if abs(dy) < 0.25 * abs(dx) { dy = 0 }
+    }
 
     // Sitting stays put until the player starts walking again.
     if G.sitting {
@@ -191,13 +205,13 @@ fn world_update(dt) {
         }
     }
 
-    if dx != 0 {
-        G.fx = dx
+    // Up and down win when both are held on keys. The joystick faces the way it is pushed the most.
+    if dx != 0 && abs(dx) > abs(dy) {
+        G.fx = sign(dx)
         G.fy = 0
-    }
-    if dy != 0 {
+    } else if dy != 0 {
         G.fx = 0
-        G.fy = dy
+        G.fy = sign(dy)
     }
 
     G.moving = dx != 0 || dy != 0
@@ -208,7 +222,8 @@ fn world_update(dt) {
     }
 
     let scale = SPEED * dt
-    if dx != 0 && dy != 0 { scale = scale * 0.7071 }
+    // Keys give whole steps, so a diagonal would be too fast.
+    if abs(dx) == 1 && abs(dy) == 1 { scale = scale * 0.7071 }
     let nx = G.px + dx * scale
     if !blocked_at(nx, G.py) { G.px = nx }
     let ny = G.py + dy * scale

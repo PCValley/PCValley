@@ -82,6 +82,8 @@ fn new_game() {
     G.scene = "play"
     SAVE.on = true
     message([TF("WELCOME TO PC VALLEY, {0}.", [PLAYER_NAME]), "BUILD PCS, SELL THEM, FISH ON THE SIDE.", "{F5} SAVES. {ESC} OPENS THE MENU."])
+    // The last line names keys, and touch has buttons on the screen.
+    if touch_ui() { UI.msg.lines = [UI.msg.lines[0], UI.msg.lines[1]] }
 }
 
 // Loads the most recent save.
@@ -259,16 +261,17 @@ fn menu_draw() {
     draw_text(title, (SCREEN_W - text_width(title, big)) / 2, SCREEN_H / 4, rgb(255, 220, 120), big)
     let items = menu_items()
     let top = SCREEN_H / 2
+    menu_fit(len(items), floor(SCREEN_H / ZOOM / 2) - 14)
     // A panel behind the options, with the same 8-unit margin around the selected box as the settings.
     menu_panel_rows(SCREEN_W / 2 - 88 * ZOOM, top, 176 * ZOOM, len(items))
     for i in 0..len(items) {
         let y = top + i * MENU_PITCH * ZOOM
-        if i == MENU.sel { menu_highlight(SCREEN_W / 2 - 80 * ZOOM, y, 160 * ZOOM) }
-        draw_text(T(items[i]), (SCREEN_W - text_width(T(items[i]), ZOOM)) / 2, y, rgb(240, 240, 240), ZOOM)
+        menu_row(MENU, i, SCREEN_W / 2 - 80 * ZOOM, y, 160 * ZOOM)
+        draw_text(T(items[i]), (SCREEN_W - text_width(T(items[i]), ZOOM)) / 2, y + menu_pad() * ZOOM, rgb(240, 240, 240), ZOOM)
     }
     update_draw()
     let hint = T("{DPAD_V}  {E}: SELECT")
-    draw_text(hint, (SCREEN_W - text_width(hint, ZOOM)) / 2, SCREEN_H - 20 * ZOOM, rgb(150, 150, 170), ZOOM)
+    if !touch_ui() { draw_text(hint, (SCREEN_W - text_width(hint, ZOOM)) / 2, SCREEN_H - 20 * ZOOM, rgb(150, 150, 170), ZOOM) }
 
     // The version, and a marker on developer builds.
     let label = "v" + VERSION

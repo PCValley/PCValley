@@ -107,8 +107,17 @@ two seconds.
 
 ### Touch (Android)
 
-The game shows a gamepad on the screen: the D-pad on the left, and A, B, X, Y, LB and Start on the right. They do what
-the table above says. It hides when you use a controller or a keyboard, and comes back when you touch the screen.
+- **Walking:** push the joystick in the bottom left corner. A small push walks slowly.
+- **Doing things:** a button at the bottom right says what you can do where you stand, such as BUY PARTS or SLEEP.
+- **Menus:** tap a row, and drag long lists. BACK closes the menu.
+- **Messages and fishing:** tap anywhere.
+
+- **Building PCs:** drag parts from the tray onto the case, or tap them. Drag a part off the case to take it out.
+- **Decorating:** drag furniture to move it. Tap a piece to turn it. A red outline means it doesn't fit there.
+
+Settings > Controller > **Touch controls** can show a gamepad on the screen instead: the D-pad on the left, and A, B, X,
+Y, LB and Start on the right, which do what the table above says. The touch controls hide while you use a controller or a keyboard.
+
 Android's Back button or gesture works as `Esc`. The game saves by itself when you leave the app while playing.
 
 ## Building

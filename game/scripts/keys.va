@@ -16,7 +16,8 @@ let PAD_DEFAULT = {e: "a", esc: "b", r: "x", f5: "y", q: "lb", l: "start"}
 let PAD_REPEAT_CHOICES = ["off", "slow", "normal", "fast"]
 let PAD_REPEAT = {off: {delay: 0, every: 1}, slow: {delay: 30, every: 8}, normal: {delay: 24, every: 5}, fast: {delay: 16, every: 3}}
 let PAD_REPEAT_NAME = {off: "OFF", slow: "SLOW", normal: "NORMAL", fast: "FAST"}
-// The Controls screen: one row per action, then RESET and BACK. The Controller screen has HOLD TO SCROLL before RESET.
+// The Controls screen: one row per action, then RESET and BACK. The Controller screen has HOLD TO SCROLL, and TOUCH
+// CONTROLS on a touchscreen, before RESET.
 // `pad` is true on the Controller screen.
 let CTRL = {sel: 0, waiting: false, note: "", pad: false}
 
@@ -104,15 +105,17 @@ fn key_reset() {
 
 // Rows on the Controls screen: the actions, then RESET KEYS and BACK. The Controller screen adds HOLD TO SCROLL.
 fn controls_rows() {
+    if CTRL.pad && touch_supported() { return len(PAD_ACTIONS) + 4 }
     if CTRL.pad { return len(PAD_ACTIONS) + 3 }
     return len(KEY_ACTIONS) + 2
 }
 
-// What row i is: "action", "scroll", "reset" or "back".
+// What row i is: "action", "scroll", "touch", "reset" or "back".
 fn controls_row_kind(i) {
     let n = len(controls_actions())
     if i < n { return "action" }
     if CTRL.pad && i == n { return "scroll" }
+    if CTRL.pad && i == n + 1 && touch_supported() { return "touch" }
     if i == controls_rows() - 1 { return "back" }
     return "reset"
 }
@@ -131,6 +134,11 @@ fn controls_enter_pad() {
 }
 
 fn controls_update() {
+    // A finger has no key to give, so a tap stops waiting for one.
+    if CTRL.waiting && touch_ui() && key_pressed("esc") {
+        CTRL.waiting = false
+        return
+    }
     if CTRL.waiting && CTRL.pad {
         // The next button pressed becomes the new button. Escape on a keyboard cancels.
         if key_capture() == "esc" {
@@ -172,6 +180,10 @@ fn controls_update() {
         if key_pressed("right") || key_pressed("e") || key_pressed("enter") { pad_repeat_step(1) }
         return
     }
+    if kind == "touch" {
+        if key_pressed("left") || key_pressed("right") || key_pressed("e") || key_pressed("enter") { touch_choice_step() }
+        return
+    }
     if key_pressed("e") || key_pressed("enter") {
         if kind == "action" {
             CTRL.waiting = true
@@ -200,13 +212,20 @@ fn controls_draw() {
     let actions = controls_actions()
     let n = len(actions)
     let top = SCREEN_H * 0.19
+    menu_fit(rows, floor(SCREEN_H / z * 0.81) - 24)
+    if !CTRL.waiting { touch_back(T("BACK")) }
     menu_panel_rows(SCREEN_W / 2 - 166 * z, top, 332 * z, rows)
     for i in 0..rows {
         let y = top + i * MENU_PITCH * z
-        if CTRL.sel == i { menu_highlight(x - 8 * z, y, 316 * z) }
+        menu_row(CTRL, i, x - 8 * z, y, 316 * z)
+        y += menu_pad() * z
         let kind = controls_row_kind(i)
         if kind == "scroll" {
             draw_text(T("HOLD TO SCROLL") + ":  " + T(PAD_REPEAT_NAME[pad_repeat_choice()]), x, y, rgb(240, 240, 240), z)
+        } else if kind == "touch" {
+            let choice = "JOYSTICK"
+            if touch_choice() == "pad" { choice = "CONTROLLER" }
+            draw_text(T("TOUCH CONTROLS") + ":  " + T(choice), x, y, rgb(240, 240, 240), z)
         } else if i < n && CTRL.pad {
             // The button's picture, for the kind of pad in use. An action can have no button.
             let action = actions[i]
@@ -241,6 +260,10 @@ fn controls_draw() {
         hint = TF("PRESS A KEY FOR {0}. {ESC} CANCELS.", [T(KEY_NAME[KEY_ACTIONS[CTRL.sel]])])
     } else if CTRL.note != "" {
         hint = CTRL.note
+    }
+    if touch_ui() {
+        if CTRL.waiting { touch_zone(0, 0, SCREEN_W, SCREEN_H, "esc") }
+        if !CTRL.waiting && CTRL.note == "" { hint = "" }
     }
     draw_text(hint, (SCREEN_W - text_width(hint, z)) / 2, SCREEN_H - 20 * z, rgb(150, 150, 170), z)
 }

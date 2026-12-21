@@ -9,7 +9,7 @@ fn ui_busy() {
 
 // `handler` is called with the 0-based index of the chosen item.
 fn menu_open(title, items, handler) {
-  UI.menu = {title: title, items: items, handler: handler, sel: 0}
+  UI.menu = {title: title, items: items, handler: handler, sel: 0, top: 0}
 }
 
 fn message(lines) {
@@ -57,6 +57,37 @@ fn panel(x, y, w, h) {
 // below the last highlight, so the margin above the top row and below the bottom row match.
 let MENU_PITCH = 16
 
+// Rows are taller for fingers. Every screen with rows calls this before it draws them: `rows` of them have to fit in
+// `room` units.
+fn menu_fit(rows, room) {
+  MENU_PITCH = 16
+  if touch_ui() { MENU_PITCH = clamp(floor(room / rows), 16, 24) }
+}
+
+// How far down a row its text starts, in units, so it is in the middle of a taller row.
+fn menu_pad() {
+  return floor((MENU_PITCH - 16) / 2)
+}
+
+// The box of row `row` of `owner`, whose top is at row_y. For keys and controllers only the selected row has one. For
+// fingers every row does, lit while a finger is on it, and tapping the row picks it.
+fn menu_row(owner, row, x, row_y, w) {
+  menu_row_height(owner, row, x, row_y, w, MENU_PITCH)
+}
+
+fn menu_row_height(owner, row, x, row_y, w, height) {
+  if !touch_ui() {
+    if owner.sel == row { menu_highlight_height(x, row_y, w, height) }
+    return
+  }
+  if touch_row_held(row) {
+    menu_highlight_height(x, row_y, w, height)
+  } else {
+    fill_rect(x, row_y + (menu_shift() - 3) * ZOOM, w, (height - 3) * ZOOM, rgb(38, 45, 68))
+  }
+  push(TOUCH.zones, {x: x, y: row_y - 4 * ZOOM, w: w, h: height * ZOOM, key: "e", row: row, owner: owner, now: false})
+}
+
 // Capitals are 7 units tall in both fonts, but the large font draws them 3 units lower, to leave room for accents.
 // Panels and highlights move down with them, so the text is centred in both.
 fn menu_shift() {
@@ -71,7 +102,7 @@ fn menu_panel_rows(x, first_y, w, rows) {
 
 // The same for rows of different heights, which are `height` units together.
 fn menu_panel_height(x, first_y, w, height) {
-  panel(x, first_y + (menu_shift() - 12) * ZOOM, w, (height - MENU_PITCH + 31) * ZOOM)
+  panel(x, first_y + (menu_shift() - 12) * ZOOM, w, (height + 15) * ZOOM)
 }
 
 // The highlight of the row whose text is at row_y.
@@ -118,23 +149,41 @@ fn widest(texts, z) {
 fn draw_menu(m) {
   let z = ZOOM
   let rows = min(len(m.items), MENU_ROWS)
+  let touch = touch_ui()
+  // Fingers get a button to go back in the corner, so the title needs more height and the hint isn't drawn.
+  let head = 24
+  let foot = 12
+  if touch {
+    head = 34
+    foot = 6
+  }
+  menu_fit(rows, floor(view_h() / z) - head - foot - 8)
+  let back = T("BACK")
+  let back_w = touch_button_width(back)
   // The box grows to fit the longest text, but never past the screen.
   let text_w = widest([T(m.title), T("{DPAD_V}  {E}: PICK  {ESC}: BACK")], z)
   for i in 0..len(m.items) { text_w = max(text_w, text_width(T(m.items[i]), z) + 6 * z) }
+  if touch { text_w = max(text_w, text_width(T(m.title), z) + back_w) }
   let w = min(SCREEN_W - 16 * z, max(260 * z, text_w + 28 * z))
-  let h = (rows * MENU_PITCH + 36) * z
+  let h = (rows * MENU_PITCH + head + foot) * z
   let x = (SCREEN_W - w) / 2
   let y = (view_h() - h) / 2
-  panel(x, y, w, h)
-  draw_text(T(m.title), x + 8 * z, y + 8 * z, rgb(255, 220, 120), z)
   let top = clamp(m.sel - 3, 0, max(0, len(m.items) - rows))
+  if touch {
+    // Only BACK closes a menu. A tap beside it does nothing: a thumb often lands there on its way to the joystick.
+    top = m.top
+  }
+  panel(x, y, w, h)
+  draw_text(T(m.title), x + 8 * z, y + floor((head - 8) / 2) * z, rgb(255, 220, 120), z)
+  if touch { touch_button(back, x + w - back_w - 5 * z, y + 5 * z, back_w, 20 * z, "esc", false) }
   for r in 0..rows {
     let i = top + r
-    let row_y = y + (24 + r * MENU_PITCH) * z
-    if i == m.sel { menu_highlight(x + 4 * z, row_y, w - 8 * z) }
-    draw_text(T(m.items[i]), x + 14 * z, row_y, rgb(240, 240, 240), z)
+    let row_y = y + (head + r * MENU_PITCH) * z
+    menu_row(m, i, x + 4 * z, row_y, w - 8 * z)
+    draw_text(T(m.items[i]), x + 14 * z, row_y + menu_pad() * z, rgb(240, 240, 240), z)
   }
-  draw_text(T("{DPAD_V}  {E}: PICK  {ESC}: BACK"), x + 8 * z, y + h - (11 + menu_shift()) * z, rgb(150, 150, 170), z)
+  touch_list(m, len(m.items), rows, x, y + (head - 3) * z, w, (rows * MENU_PITCH - 3) * z)
+  if !touch { draw_text(T("{DPAD_V}  {E}: PICK  {ESC}: BACK"), x + 8 * z, y + h - (11 + menu_shift()) * z, rgb(150, 150, 170), z) }
 }
 
 fn draw_message(msg) {
@@ -153,10 +202,17 @@ fn draw_message(msg) {
     draw_text(lines[i], x + 10 * z, y + (10 + i * 12) * z, rgb(240, 240, 240), z)
   }
   let ok = T("{E}: OK")
+  if touch_ui() {
+    // Tapping anywhere goes on.
+    ok = hint_label(ok, "E")
+    touch_zone(0, 0, SCREEN_W, SCREEN_H, "e")
+  }
   draw_text(ok, x + w - 10 * z - text_width(ok, z), y + h - 11 * z, rgb(255, 220, 120), z)
 }
 
 fn ui_draw() {
+  // What is under an open menu or message can't be tapped.
+  if ui_busy() { touch_draw_begin() }
   if UI.menu != nil { draw_menu(UI.menu) }
   if UI.msg != nil { draw_message(UI.msg) }
 }
@@ -186,6 +242,7 @@ fn draw_hud() {
   // Right-aligned, so longer translations still end inside the screen. The gaps between the keys
   // shrink when the hints would touch the counters.
   let keys = split(T("{E} INTERACT   {F5} SAVE   {ESC} MENU"), "   ")
+  if touch_ui() { keys = [] }
   let gap = 18 * z
   let hint_w = 0
   for k in keys { hint_w += text_width(k, z) }
@@ -203,7 +260,7 @@ fn draw_hud() {
 fn draw_hud_large(top, z) {
   draw_text(money_str(G.money), 8 * z, top + 4 * z, rgb(120, 230, 120), z)
   let keys_hint = T("{E} INTERACT   {F5} SAVE   {ESC} MENU")
-  draw_text(keys_hint, SCREEN_W - 8 * z - text_width(keys_hint, z), top + 4 * z, rgb(140, 140, 160), z)
+  if !touch_ui() { draw_text(keys_hint, SCREEN_W - 8 * z - text_width(keys_hint, z), top + 4 * z, rgb(140, 140, 160), z) }
   draw_text(TF("PCS {0}  FISH {1}  PARTS {2}", [len(G.pcs), len(G.fish), len(G.inv)]),
             8 * z, top + 17 * z, rgb(200, 200, 230), z)
   let day = T("DAY") + " " + str(G.day)

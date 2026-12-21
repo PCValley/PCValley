@@ -84,6 +84,12 @@ fn jail_draw() {
     let days = TF("DAYS LEFT: {0}", [G.jailDays])
     draw_text(days, (SCREEN_W - text_width(days, ZOOM)) / 2, 185 * ZOOM, rgb(240, 240, 240), ZOOM)
     let hint = T("{E}: WAIT A DAY")
+    if touch_ui() {
+        hint = hint_label(hint, "E")
+        let w = touch_button_width(hint)
+        touch_button(hint, (SCREEN_W - w) / 2, 205 * ZOOM, w, 28 * ZOOM, "e", false)
+        return
+    }
     draw_text(hint, (SCREEN_W - text_width(hint, ZOOM)) / 2, 205 * ZOOM, rgb(150, 150, 170), ZOOM)
 }
 
