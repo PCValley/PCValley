@@ -66,6 +66,7 @@ fn start_title() {
 fn menu_enter() {
     G.scene = "menu"
     MENU.sel = 0
+    SAVE.on = false
 }
 
 // Starts a fresh game in the valley.
@@ -79,6 +80,7 @@ fn new_game() {
     DECOR.held = nil
     enter_map("valley", 7 * TILE, 9 * TILE)
     G.scene = "play"
+    SAVE.on = true
     message([TF("WELCOME TO PC VALLEY, {0}.", [PLAYER_NAME]), "BUILD PCS, SELL THEM, FISH ON THE SIDE.", "{F5} SAVES. {ESC} OPENS THE MENU."])
 }
 

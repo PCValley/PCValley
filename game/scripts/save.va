@@ -1,7 +1,9 @@
 // Saving and loading to save.txt (one "key=value" per line, lists joined with commas).
 
-// The save file F5 writes to. Loading a slot makes it the current one.
-let SAVE = {file: "save.txt"}
+// The save file F5 writes to. Loading a slot makes it the current one. `on` is true while a game is being played, and
+// false on the title screen and the pages opened from it: there is nothing to save there, and saving would replace a
+// real save with an empty game.
+let SAVE = {file: "save.txt", on: false}
 
 fn furn_text() {
   let parts = []
@@ -30,9 +32,19 @@ fn owned_for_save() {
   return owned
 }
 
+// The engine calls this when the player leaves the app (on Android), because the phone may close the game after that.
+// It saves without a sound or a message.
+fn leave() {
+  if SAVE.on { write_save() }
+}
+
 fn save_game() {
   sound("save")
   stat_add("saves", 1)
+  return write_save()
+}
+
+fn write_save() {
   let lines = [
     "money=" + str(G.money),
     "day=" + str(G.day),
@@ -178,5 +190,6 @@ fn load_file(name) {
   if G.jailDays > 0 { G.scene = "jail" }
   // The player starts on the dirt square, if the save has one, so it doesn't drop them straight into the cave.
   G.onSecret = true
+  SAVE.on = true
   return true
 }

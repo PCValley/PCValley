@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The whole picture is the back layer. Phones with themed icons tint the monochrome one instead. tools/make-icons.py makes it. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/icon_picture"/>
+    <foreground android:drawable="@android:color/transparent"/>
+    <monochrome android:drawable="@drawable/icon_mono"/>
+</adaptive-icon>

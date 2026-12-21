@@ -38,7 +38,12 @@ endif()
 # The engine first. It is a library, so the game links it.
 add_subdirectory(engine)
 
-add_executable(pcvalley engine/src/main.cpp)
+if(ANDROID)
+    # An Android app loads the game as a library. tools/package-android.sh packs it into an .apk.
+    add_library(pcvalley SHARED engine/src/main_android.cpp)
+else()
+    add_executable(pcvalley engine/src/main.cpp)
+endif()
 target_link_libraries(pcvalley PRIVATE catengine)
 
 # The icon. Windows has it inside the .exe. macOS needs a whole .app, which also holds the game folder. Linux uses

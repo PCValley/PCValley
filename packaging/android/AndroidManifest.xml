@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tools/package-android.sh adds the version numbers and the oldest and newest Android versions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.pcvalley">
+    <!-- Works with touch, a controller or a keyboard, so none of them is required. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
+    <application android:label="PCValley" android:icon="@mipmap/icon" android:theme="@style/Game"
+        android:appCategory="game" android:allowBackup="true" android:extractNativeLibs="false"
+        android:enableOnBackInvokedCallback="false">
+        <!-- The line above gives the Back button to the game, as Esc. Otherwise Android 16 and later leave the app. -->
+        <!-- configChanges: the game goes on when the screen turns or a controller connects, instead of starting again. -->
+        <activity android:name=".GameActivity" android:exported="true" android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape" android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|locale|layoutDirection|touchscreen|colorMode">
+            <meta-data android:name="android.app.lib_name" android:value="pcvalley"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

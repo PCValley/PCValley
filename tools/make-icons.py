@@ -10,6 +10,8 @@ Large sizes show docs/logo.png. Its text can't be read at taskbar size, so sizes
   packaging/pcvalley.icns           macOS: the icon of PCValley.app
   game/assets/sprites/icon.png      Linux: the window's icon, and the one for the applications menu
   packaging/ps4/icon0.png           PS4: the game's tile on the home screen (512x512, square: the PS4 shapes it)
+  packaging/android/.../icon_picture.png  Android: the app's icon (432x432; the phone cuts its own shape out of it)
+  packaging/android/.../icon_mono.png     Android: its shape alone, which some phones tint to match the wallpaper
 """
 import os
 
@@ -91,6 +93,39 @@ def main():
     save([mac_picture(s) for s in (32, 64, 128, 256, 512, 1024)], "packaging/pcvalley.icns")
     rounded(256).save(os.path.join(ROOT, "game/assets/sprites/icon.png"), optimize=True)
     ps4_icon()
+    android_icon()
+
+
+def android_icon():
+    """Android cuts a circle, or another shape, out of the middle two thirds. So the picture is small and centred, and its
+    edges are stretched outwards to fill the rest."""
+    k, size = 7, 432
+    edge = (size - 32 * k) // 2
+    out = Image.new("RGB", (size, size))
+    big = SMALL.resize((32 * k, 32 * k), Image.NEAREST).convert("RGB")
+    for y in range(size):
+        for x in range(size):
+            px = min(max(x - edge, 0), 32 * k - 1), min(max(y - edge, 0), 32 * k - 1)
+            out.putpixel((x, y), big.getpixel(px))
+    out.save(os.path.join(ROOT, "packaging/android/res/drawable-nodpi/icon_picture.png"), optimize=True)
+
+    # The same picture in one colour, for phones that tint icons to match the wallpaper. Only the shape counts: "PC" and
+    # the computer, with holes for its light and slot.
+    mono = Image.new("RGBA", (size, size))
+    d = ImageDraw.Draw(mono)
+
+    def block(x0, y0, x1, y1, fill):
+        d.rectangle([edge + x0 * k, edge + y0 * k, edge + (x1 + 1) * k - 1, edge + (y1 + 1) * k - 1], fill=fill)
+
+    for letter, left in (("P", 4), ("C", 18)):
+        for y, row in enumerate(LETTERS[letter]):
+            for x, c in enumerate(row):
+                if c == "#":
+                    block(left + x * 2, 2 + y * 2, left + x * 2 + 1, 3 + y * 2, "white")
+    block(10, 18, 21, 29, "white")
+    block(12, 20, 19, 21, (0, 0, 0, 0))
+    block(12, 24, 19, 25, (0, 0, 0, 0))
+    mono.save(os.path.join(ROOT, "packaging/android/res/drawable-nodpi/icon_mono.png"), optimize=True)
 
 
 def ps4_icon():

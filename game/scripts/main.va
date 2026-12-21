@@ -50,7 +50,7 @@ fn update(dt) {
     if key_pressed("e") || key_pressed("enter") { sound("pick") }
     if key_pressed("esc") { sound("back") }
   }
-  if key_pressed("f5") && !ui_busy() && G.scene != "menu" {
+  if key_pressed("f5") && !ui_busy() && SAVE.on {
     save_game()
     message(["GAME SAVED."])
     return
