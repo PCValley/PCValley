@@ -56,6 +56,7 @@ fn new_state() {
   stepT: 0.32,             // seconds since the last footstep
   jailDays: 0,             // days left in a cell
   offers: [],              // manufacturer prebuilt offers waiting at the desk
+  gifts: [],               // seasonal gifts this save has had, such as "xmas_tree", so each comes once
   px: 0,
   py: 0,
   fx: 0,                   // facing direction, in tiles
@@ -160,6 +161,8 @@ let FURN = {
   carpet: {name: "CARPET", price: 35, sprite: "carpet", w: 1, h: 1, turns: 0, cw: "carpet", ccw: "carpet", layer: "floor"},
   candle: {name: "CANDLE", price: 10, sprite: "candle", w: 1, h: 1, turns: 0, cw: "candle", ccw: "candle", layer: "top"},
   catbed: {name: "CAT BED", price: 45, sprite: "catbed", w: 1, h: 1, turns: 0, cw: "catbed", ccw: "catbed", layer: "furn"},
+  // A Christmas gift (season.va), not sold. Its lights blink between its two sprites.
+  xmas_tree: {name: "CHRISTMAS TREE", sprite: "xmas_tree", blink: "xmas_tree_lit", w: 1, h: 1, turns: 0, cw: "xmas_tree", ccw: "xmas_tree", layer: "furn", solid: true},
 }
 let FURN_IDS = ["rug", "sofa", "plant", "table", "shelf", "carpet", "candle", "catbed"]
 

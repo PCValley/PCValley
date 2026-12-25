@@ -25,6 +25,13 @@ extra money, and decorate your house. The engine, **CatEngine**, is written in C
 
 Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you caught.
 
+From 20 December to 6 January, by your device's date, it snows in the valley and on the title screen, Mars wears a
+Santa hat, and each save gets a Christmas tree to put up at home. Flakes land where they fall, and the snow piles up
+in drifts that spread and deepen until the valley is white. Standing in it, press `E` to make a snowball and `E`
+again to throw it (Mars doesn't like being hit). After the season the snow melts, and the tree stays. To see it on
+another day, start the game with `--date 2026-12-25`. The Christmas sprites are drawn by
+[`tools/christmas-sprites.py`](tools/christmas-sprites.py).
+
 ## Do not pile up my issues because of AI code
 
 All files, fonts, music and assets of this game are made with Claude Opus 5.5. If you are against using AI-coded projects and count this one too, then please leave the issues page if you are not planning to document an actual issue I (and Claude) need to fix. Issues that can't be reproduced or are only 'this is vibecoded' will be closed. If you want to test it out, I will not stop you, but if you want to hate, I will not take your issues seriously unless they are proven real with it documented and tested by me. AI-generated issues and PR's (in a sense where the body and head for one has been written fully by AI) will not be accepted, despite it being absurd from my side. Thanks.
@@ -253,7 +260,9 @@ Add `-DPCVALLEY_DEV_BUILD=ON` to show the developer warning and the on-screen de
 
 The music and sound effects are chiptune, made by the engine's own synth
 ([`engine/src/audio`](engine/src/audio)), so there are no sound files to ship. The songs and
-effects are defined in [`game/scripts/sound.va`](game/scripts/sound.va).
+effects are defined in [`game/scripts/sound.va`](game/scripts/sound.va). Each place has its own song (the valley,
+the house, the shop and the cave), and menus opened during a game keep the place's song playing. The title screen
+and jail have their own.
 
 - **Linux:** plays through PulseAudio (or PipeWire) when `libpulse-simple` is installed.
 - **Windows:** plays through the built-in wave output.

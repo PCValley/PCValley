@@ -27,6 +27,10 @@ fn sound_init() {
   sfx_define("warn", [[0, 220, 110, 0.4, 0.5]])
   sfx_define("aww", [[1, 700, 500, 0.3, 0.5]])
   sfx_define("hire", [[0, 330, 330, 0.1, 0.5], [0, 440, 440, 0.1, 0.5, 0.1]])
+  // Snowballs: scooping snow up, the throw, and the burst.
+  sfx_define("scoop", [[2, 1800, 900, 0.12, 0.35], [2, 1200, 600, 0.1, 0.3, 0.1]])
+  sfx_define("throw", [[2, 500, 2600, 0.14, 0.25]])
+  sfx_define("splat", [[2, 2600, 500, 0.18, 0.45], [1, 220, 110, 0.08, 0.3]])
   sfx_define("dig", [[2, 420, 180, 0.22, 0.5], [0, 110, 70, 0.16, 0.4, 0.12]])
   // Footsteps, one sound for each kind of ground. Short, and quieter than the effects.
   sfx_define("step_grass", [[2, 900, 500, 0.06, 0.22]])
@@ -63,10 +67,11 @@ fn sound_init() {
     [1, 380, 300, 0.1, 0.5, 0.16, 20.0, 0.05, 0.2, 600],
   ])
 
-  // A short fanfare for the CatEngine logo: 20 sixteenth notes at 180 beats a minute, under 2 seconds.
+  // A short fanfare for the CatEngine logo: 20 sixteenth notes at 180 beats a minute, then rests up to 32
+  // steps (2.7 seconds), so the track doesn't loop back to its start while the 2.4-second logo is up.
   music_define("intro", 180, [
-    [0, 0.4, ["C5", "-", "E5", "-", "G5", "-", "C6", "-", "E6", "-", "-", "-", "G5", "-", "-", "-", "C6", "-", "-", "-"]],
-    [1, 0.45, ["C3", "-", "-", "-", "G2", "-", "-", "-", "C3", "-", "-", "-", "G2", "-", "-", "-", "C3", "-", "-", "-"]],
+    [0, 0.4, ["C5", "-", "E5", "-", "G5", "-", "C6", "-", "E6", "-", "-", "-", "G5", "-", "-", "-", "C6", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"]],
+    [1, 0.45, ["C3", "-", "-", "-", "G2", "-", "-", "-", "C3", "-", "-", "-", "G2", "-", "-", "-", "C3", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"]],
   ])
   music_define("menu", 80, [
     [1, 0.22, ["C4", "-", "E4", "-", "G4", "-", "C5", "-", "B4", "-", "G4", "-", "E4", "-", "G4", "-",
@@ -129,22 +134,21 @@ fn meow_sound(text) {
   }
 }
 
-// Picks the music for what the player is doing. Playing the same track again changes nothing.
+// The track for a place on the map.
+fn place_track(map) {
+  if map == "home" { return "home" }
+  if map == "shop" { return "shop" }
+  if map == "secret" { return "cave" }
+  return "valley"
+}
+
+// Picks the music for where the player is. Menus, messages, Settings and Achievements open over a game
+// keep the place's track playing, so pausing never swaps the song or starts it over. The workbench is in
+// the shop and decorating is at home, so they keep their place's track too. Only the title screen (and
+// the pages opened from it) and jail have their own. Playing the same track again changes nothing.
 fn music_update() {
   let track = "menu"
-  if G.scene == "play" || G.scene == "fish" {
-    track = "valley"
-    if G.map == "home" { track = "home" }
-    if G.map == "shop" { track = "shop" }
-    if G.map == "secret" { track = "cave" }
-  } else if G.scene == "build" {
-    track = "shop"
-  } else if G.scene == "decor" {
-    track = "home"
-  } else if G.scene == "jail" {
-    track = "menu"
-  }
-  if ui_busy() && G.scene == "play" { track = "valley" }
+  if SAVE.on && G.scene != "jail" { track = place_track(G.map) }
   music_play(track)
 }
 

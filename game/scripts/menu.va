@@ -74,6 +74,9 @@ fn new_game() {
     G = new_state()
     ach_reset()
     mars_reset()
+    SNOW.depth = 0
+    if xmas_on() { SNOW.depth = SNOW_START_DEPTH }
+    SNOWBALL.held = false
     SAVE.file = "save.txt"
     home_apply_level()
     shop_apply_level()
@@ -235,16 +238,24 @@ fn menu_background() {
         fill_rect(SCREEN_W * (0.1 + 0.8 * moon_p), horizon - lift * horizon * 0.7, 10 * z, 10 * z, rgb(225 * d, 230 * d, 245 * d))
     }
 
-    // Far hills, then near hills, drawn as thin columns.
+    // Far hills, then near hills, drawn as thin columns. At Christmas they're under snow.
+    let far_c = [120, 170, 120]
+    let near_c = [80, 140, 74]
+    let ground_c = [96, 168, 72]
+    if xmas_on() {
+        far_c = [176, 190, 214]
+        near_c = [196, 208, 228]
+        ground_c = [206, 216, 234]
+    }
     let col = 4 * z
     for i in 0..SCREEN_W / col + 1 {
         let px = i * col
         let far = horizon - 18 * z - sin(px / (60 * z)) * 10 * z - sin(px / (23 * z)) * 4 * z
-        fill_rect(px, far, col, SCREEN_H - far, rgb(120 * d, 170 * d, 120 * d))
+        fill_rect(px, far, col, SCREEN_H - far, rgb(far_c[0] * d, far_c[1] * d, far_c[2] * d))
         let near = horizon - 6 * z - sin(px / (41 * z) + 1.5) * 6 * z
-        fill_rect(px, near, col, SCREEN_H - near, rgb(80 * d, 140 * d, 74 * d))
+        fill_rect(px, near, col, SCREEN_H - near, rgb(near_c[0] * d, near_c[1] * d, near_c[2] * d))
     }
-    fill_rect(0, horizon, SCREEN_W, SCREEN_H - horizon, rgb(96 * d, 168 * d, 72 * d))
+    fill_rect(0, horizon, SCREEN_W, SCREEN_H - horizon, rgb(ground_c[0] * d, ground_c[1] * d, ground_c[2] * d))
 
     // The shop, standing on the left of the valley.
     let bx = SCREEN_W * 0.12
@@ -252,6 +263,12 @@ fn menu_background() {
     fill_rect(bx, by, 60 * z, 26 * z, rgb(232 * d, 236 * d, 242 * d))
     for s in 0..4 { fill_rect(bx, by + s * 6 * z + 2 * z, 60 * z, 2 * z, rgb(40 * d, 110 * d, 200 * d)) }
     fill_rect(bx - 2 * z, by - 6 * z, 64 * z, 6 * z, rgb(170 * d, 60 * d, 50 * d))
+    // At Christmas: snow on the roof, a tree beside the shop, and snow falling.
+    if xmas_on() {
+        fill_rect(bx - 2 * z, by - 8 * z, 64 * z, 3 * z, rgb(250 * d, 252 * d, 255 * d))
+        draw_sprite("xmas_tree", bx + 66 * z, horizon - 30 * z, false, 2 * z)
+        draw_title_snow(horizon - 8 * z, 200, 70)
+    }
 }
 
 fn menu_draw() {
@@ -271,10 +288,15 @@ fn menu_draw() {
     }
     update_draw()
     let hint = T("{DPAD_V}  {E}: SELECT")
-    if !touch_ui() { draw_text(hint, (SCREEN_W - text_width(hint, ZOOM)) / 2, SCREEN_H - 20 * ZOOM, rgb(150, 150, 170), ZOOM) }
+    // Snow on the ground is light, so the text at the bottom gets a shadow at Christmas.
+    let hint_c = rgb(150, 150, 170)
+    if xmas_on() { hint_c = rgb(70, 76, 100) }
+    if !touch_ui() { draw_text(hint, (SCREEN_W - text_width(hint, ZOOM)) / 2, SCREEN_H - 20 * ZOOM, hint_c, ZOOM) }
 
     // The version, and a marker on developer builds.
     let label = "v" + VERSION
     if DEV_BUILD { label = label + " DEV" }
-    draw_text(label, SCREEN_W - text_width(label, ZOOM) - 4 * ZOOM, SCREEN_H - 10 * ZOOM, rgb(200, 200, 200), ZOOM)
+    let lx = SCREEN_W - text_width(label, ZOOM) - 4 * ZOOM
+    if xmas_on() { draw_text(label, lx + ZOOM, SCREEN_H - 9 * ZOOM, rgb(40, 44, 64), ZOOM) }
+    draw_text(label, lx, SCREEN_H - 10 * ZOOM, rgb(200, 200, 200), ZOOM)
 }

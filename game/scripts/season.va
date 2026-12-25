@@ -1,0 +1,472 @@
+// Christmas: from 20 December to 6 January, by the date on the player's device, it snows in the valley and on the
+// title screen, Mars wears a Santa hat, and each save gets a Christmas tree to put up at home, once. The rest of the
+// year none of it shows, and the tree stays where the player put it. `--date YYYY-MM-DD` tests another day.
+
+// on: whether it's the season. checkT: seconds until the date is read again, so a game left running over midnight
+// on the 19th still starts the season.
+let SEASON = {on: false, checkT: 0}
+
+fn xmas_date_in_season(date) {
+  let month = date[1]
+  let day = date[2]
+  return (month == 12 && day >= 20) || (month == 1 && day <= 6)
+}
+
+fn season_check() {
+  SEASON.on = xmas_date_in_season(local_date())
+  SEASON.checkT = 60
+}
+
+fn xmas_on() {
+  return SEASON.on
+}
+
+fn season_update(dt) {
+  SEASON.checkT -= dt
+  if SEASON.checkT <= 0 { season_check() }
+  snow_update(dt)
+  snow_fall_update(dt)
+  xmas_gift()
+}
+
+// Gives this save its Christmas tree, the first time the player walks around in the season. It goes to the
+// furniture storage, like a bought piece.
+fn xmas_gift() {
+  if !xmas_on() || !SAVE.on || G.scene != "play" || ui_busy() { return }
+  if index_of(G.gifts, "xmas_tree") >= 0 { return }
+  push(G.gifts, "xmas_tree")
+  push(G.furnOwned, "xmas_tree")
+  sound("catch")
+  message(["MERRY CHRISTMAS!", "A CHRISTMAS TREE IS WAITING IN YOUR FURNITURE.", "PUT IT UP WHEN YOU DECORATE AT HOME."])
+}
+
+// The title screen's snow. Each flake falls to its own spot on the snowy ground below the horizon (from `ground` to
+// the bottom of the screen), lies there a moment while it fades into the snow, and starts again at the top. Its path
+// comes from a formula, so no random numbers are used. `alpha` is 0 to 255.
+fn draw_title_snow(ground, alpha, count) {
+  let z = ZOOM
+  let t = time_now()
+  for i in 0..count {
+    let speed = (10 + (i * 7) % 13) * z
+    let x = ((i * 73) % 97) / 97 * SCREEN_W + sin(t * 1.1 + i) * 4 * z
+    // Where it lands, and how long it lies there before it melts in: 40 units of its fall.
+    let land = ground + ((i * 53) % 61) / 61 * (SCREEN_H - ground)
+    let rest = 40 * z
+    let pos = (((i * 37) % 53) / 53 * (land + rest) + t * speed) % (land + rest)
+    let size = z
+    if i % 3 == 0 { size = 2 * z }
+    if pos < land {
+      fill_rect(x, pos, size, size, rgba(250, 252, 255, alpha))
+    } else {
+      // Landed: it stops drifting and fades.
+      let lx = ((i * 73) % 97) / 97 * SCREEN_W + sin((t - (pos - land) / speed) * 1.1 + i) * 4 * z
+      fill_rect(lx, land, size, size, rgba(255, 255, 255, alpha * (1 - (pos - land) / rest)))
+    }
+  }
+}
+
+// The valley's snow, falling in the world. Each flake falls towards a spot on the ground (gx, gy, in map pixels) from
+// a height h above it, drifting as it goes. When it gets there it lands: on snowy ground or a roof it leaves a speck,
+// and the specks build up for 20 seconds while the snow lying underneath (snow_stage) catches up with them. In
+// water a flake just melts. Flakes are only kept around the view, and one that the view leaves starts again in it.
+// The snow keeps falling while a menu is open, as real snow would.
+let FLAKES = []
+let SPECKS = {list: [], next: 0}
+let SPECK_MAX = 450
+let SPECK_LIFE = 20
+// Tiles a landed flake stays visible on: the ground snow lies on, and roofs.
+let SPECK_GROUND = {grass: true, flower: true, path: true, sand: true, roof_mid_top: true, roof_mid_bottom: true, roof_left_end_low: true, roof_right_end_low: true}
+
+// The part of the map in view, in map pixels: [x, y, w, h].
+fn snow_view() {
+  let cam = camera()
+  return [cam[0] / ZOOM, cam[1] / ZOOM, SCREEN_W / ZOOM, view_h() / ZOOM]
+}
+
+// How many flakes are in the air: about one for every six tiles in view.
+fn flake_count(v) {
+  return min(160, floor(v[2] * v[3] / (TILE * TILE) / 6))
+}
+
+// A flake somewhere in view. `top` starts it just above the view, as a new flake; otherwise it can be anywhere on its
+// way down, which fills the sky at once when the player walks out into the snow.
+fn flake_new(v, top) {
+  let gx = v[0] - 8 + random() * (v[2] + 16)
+  let gy = v[1] + random() * (v[3] + 16)
+  let above = gy - v[1] + 6 + random() * 16
+  let h = above
+  if !top { h = random() * above }
+  return {gx: gx, gy: gy, h: h, vy: 20 + random() * 18, phase: random() * 6.28, big: random() < 0.3}
+}
+
+fn flake_land(f) {
+  let base = FLOOR[tile_at(floor(f.gx / TILE), floor(f.gy / TILE))]
+  if base == nil || !has(SPECK_GROUND, base) { return }
+  let speck = {x: f.gx, y: f.gy, t: time_now(), big: f.big}
+  if len(SPECKS.list) < SPECK_MAX {
+    push(SPECKS.list, speck)
+  } else {
+    // Full: the oldest speck makes room. By then it has melted into the snow underneath.
+    SPECKS.list[SPECKS.next] = speck
+    SPECKS.next = (SPECKS.next + 1) % SPECK_MAX
+  }
+}
+
+fn snow_fall_update(dt) {
+  if !xmas_on() || !SAVE.on || G.map != "valley" {
+    FLAKES = []
+    SPECKS = {list: [], next: 0}
+    return
+  }
+  let v = snow_view()
+  let n = flake_count(v)
+  while len(FLAKES) < n { push(FLAKES, flake_new(v, false)) }
+  let t = time_now()
+  for i in 0..len(FLAKES) {
+    let f = FLAKES[i]
+    f.h -= f.vy * dt
+    f.gx += (sin(t * 1.3 + f.phase) * 8 + 3) * dt
+    if f.h <= 0 {
+      flake_land(f)
+      FLAKES[i] = flake_new(v, true)
+    } else if f.gx < v[0] - 24 || f.gx > v[0] + v[2] + 24 || f.gy < v[1] - 24 || f.gy > v[1] + v[3] + 40 {
+      FLAKES[i] = flake_new(v, false)
+    }
+  }
+}
+
+// The specks of snow that have landed, on the ground under everything else. draw_world calls this after the floors.
+fn snow_specks_draw(cx, cy) {
+  if len(SPECKS.list) == 0 { return }
+  let z = ZOOM
+  let now = time_now()
+  for s in SPECKS.list {
+    let age = now - s.t
+    if age > SPECK_LIFE { continue }
+    let x = s.x * z - cx
+    let y = s.y * z - cy
+    if x < -2 * z || y < -2 * z || x > SCREEN_W || y > SCREEN_H { continue }
+    // Fully white for most of its life, then it fades into the snow lying there.
+    let a = clamp((SPECK_LIFE - age) / 6, 0, 1) * 255
+    let size = z
+    if s.big { size = 2 * z }
+    fill_rect(x, y, size, size, rgba(250, 252, 255, a))
+  }
+}
+
+// The flakes in the air, over everything. Each is drawn at its height above the spot it will land on.
+fn draw_world_snow() {
+  if len(FLAKES) == 0 { return }
+  let z = ZOOM
+  let cam = camera()
+  for f in FLAKES {
+    let size = z
+    if f.big { size = 2 * z }
+    fill_rect(f.gx * z - cam[0], (f.gy - f.h) * z - cam[1], size, size, rgba(250, 252, 255, 235))
+  }
+}
+
+// Where the Santa hat sits on each of Mars's sprites, in sprite pixels from its top left corner, facing right.
+let SANTA_HAT = {
+  mars_idle: [9, -3],
+  mars_walk1: [9, -2],
+  mars_walk2: [9, -2],
+  mars_rub: [9, -2],
+  mars_fat: [5, -2],
+  mars_sleep: [10, -1],
+}
+
+// Draws the Santa hat on Mars, in the season. (sx, sy) is where his sprite was drawn.
+fn mars_hat(name, sx, sy, flip) {
+  if !xmas_on() || !has(SANTA_HAT, name) { return }
+  let z = ZOOM
+  let at = SANTA_HAT[name]
+  let x = at[0]
+  if flip { x = sprite_size(name)[0] - at[0] - sprite_size("santa_hat")[0] }
+  draw_sprite("santa_hat", sx + x * z, sy + at[1] * z, flip, z)
+}
+
+// Snow on the ground. While it's the season, the snow that falls slowly settles on the valley: `depth` goes from 0 to
+// 1 over about ten minutes of play, and each tile gets snow at its own moment, so drifts start in places, grow and
+// join up (the valley is white after about five and a half minutes), and then get deeper, and hills of snow build up
+// on some tiles. After the season it melts in about a minute. The depth is kept in the save. A game
+// started or loaded in the season begins with some snow already lying (SNOW_START_DEPTH), as it has been snowing.
+let SNOW = {depth: 0}
+let SNOW_SETTLE = 600
+let SNOW_MELT = 60
+let SNOW_START_DEPTH = 0.05
+// Ground that snow lies on. Water, floors and roofs stay clear.
+let SNOW_GROUND = {grass: true, flower: true, path: true, sand: true}
+
+fn snow_update(dt) {
+  if !SAVE.on { return }
+  if xmas_on() {
+    SNOW.depth = min(1, SNOW.depth + dt / SNOW_SETTLE)
+  } else {
+    SNOW.depth = max(0, SNOW.depth - dt / SNOW_MELT)
+  }
+}
+
+// When each valley tile gets snow, from 0 to about 0.6, or -1 where snow doesn't lie. Broad waves make
+// neighbours close in time, so drifts grow outwards instead of single tiles popping up, and a little per-tile noise
+// roughens their edges. Worked out once, as rows of numbers, since draw_world asks for every tile in every frame.
+let SNOW_START = []
+
+fn snow_starts() {
+  if len(SNOW_START) > 0 { return SNOW_START }
+  let rows = MAPS["valley"].rows
+  for ty in 0..len(rows) {
+    let row = []
+    for tx in 0..len(rows[ty]) {
+      let base = FLOOR[rows[ty][tx]]
+      if base == nil || !has(SNOW_GROUND, base) {
+        push(row, -1)
+      } else {
+        let wave = (sin(tx * 0.45) + sin(ty * 0.6 + 1.3) + sin((tx + ty) * 0.27 + 2.1) + 3) / 6
+        let noise = ((tx * tx * 31 + ty * 17 + tx * ty * 7 + ty * ty * 13) % 97) / 97
+        push(row, wave * 0.5 + noise * 0.1)
+      }
+    }
+    push(SNOW_START, row)
+  }
+  return SNOW_START
+}
+
+// How deep the snow lies on tile (tx, ty) of the valley: 0 for none, then 1, 2 or 3 as it piles up.
+fn snow_stage(tx, ty) {
+  if SNOW.depth <= 0 || G.map != "valley" { return 0 }
+  let starts = snow_starts()
+  if ty < 0 || ty >= len(starts) || tx < 0 || tx >= len(starts[ty]) { return 0 }
+  let start = starts[ty][tx]
+  if start < 0 { return 0 }
+  let lying = SNOW.depth - start
+  if lying > 0.3 { return 3 }
+  if lying > 0.12 { return 2 }
+  if lying > 0 { return 1 }
+  return 0
+}
+
+// The sprite of snow on each valley tile ("" for none), as rows, for the depth in `at`. A snowy tile joins up with
+// the snowy tiles next to it and ends in an edge towards the others (the tiles are drawn by
+// tools/christmas-sprites.py), so the snow lies as one layer, with its side showing along the bottom edge as it gets
+// deeper. The stages only change every few seconds, so the rows are worked out again when the depth has moved by a
+// hundredth, not in every frame.
+let SNOW_LAYER = {at: -1, rows: [], hills: []}
+
+// Hills of snow build up on about one in fifteen grass tiles that have snow all around, once the snow on them is
+// deep: a small heap at first (snow_hill_1), growing to a mound nearly a tile wide (snow_hill_3).
+fn snow_hill_size(starts, stages, tx, ty) {
+  if ((tx * 131 + ty * 71 + tx * ty * 29) % 113) / 113 >= 0.07 { return 0 }
+  let ch = MAPS["valley"].rows[ty][tx]
+  if FLOOR[ch] != "grass" && FLOOR[ch] != "flower" { return 0 }
+  if ty < 1 || ty >= len(starts) - 1 || tx < 1 || tx >= len(starts[ty]) - 1 { return 0 }
+  if stages[ty - 1][tx] == 0 || stages[ty + 1][tx] == 0 || stages[ty][tx - 1] == 0 || stages[ty][tx + 1] == 0 { return 0 }
+  let lying = SNOW.depth - starts[ty][tx]
+  if lying > 0.7 { return 3 }
+  if lying > 0.55 { return 2 }
+  if lying > 0.4 { return 1 }
+  return 0
+}
+
+// True if snow on a tile runs on into tile (tx, ty) without an edge: it has snow too, or it's something snow doesn't
+// lie on, such as a wall, the pond or the map's edge, which the snow goes right up to. Only bare ground gets an edge.
+fn snow_joins(starts, stages, tx, ty) {
+  if ty < 0 || ty >= len(starts) || tx < 0 || tx >= len(starts[ty]) { return true }
+  return starts[ty][tx] < 0 || stages[ty][tx] > 0
+}
+
+fn snow_layer() {
+  let at = floor(SNOW.depth * 100)
+  if at == SNOW_LAYER.at { return SNOW_LAYER.rows }
+  let starts = snow_starts()
+  let stages = []
+  for ty in 0..len(starts) {
+    let row = []
+    for tx in 0..len(starts[ty]) { push(row, snow_stage(tx, ty)) }
+    push(stages, row)
+  }
+  let rows = []
+  for ty in 0..len(stages) {
+    let row = []
+    let w = len(stages[ty])
+    for tx in 0..w {
+      let stage = stages[ty][tx]
+      if stage == 0 {
+        push(row, "")
+        continue
+      }
+      let mask = 0
+      if snow_joins(starts, stages, tx, ty - 1) { mask += 1 }
+      if snow_joins(starts, stages, tx + 1, ty) { mask += 2 }
+      if snow_joins(starts, stages, tx, ty + 1) { mask += 4 }
+      if snow_joins(starts, stages, tx - 1, ty) { mask += 8 }
+      if floor(mask / 4) % 2 == 1 {
+        push(row, "snow_" + str(mask))
+      } else {
+        push(row, "snow_" + str(mask) + "_" + str(stage))
+      }
+    }
+    push(rows, row)
+  }
+  let hills = []
+  for ty in 0..len(stages) {
+    for tx in 0..len(stages[ty]) {
+      if stages[ty][tx] == 0 { continue }
+      let size = snow_hill_size(starts, stages, tx, ty)
+      if size > 0 { push(hills, [tx, ty, "snow_hill_" + str(size)]) }
+    }
+  }
+  SNOW_LAYER.at = at
+  SNOW_LAYER.rows = rows
+  SNOW_LAYER.hills = hills
+  return rows
+}
+
+// Draws the snow lying on the valley's tiles from (x0, y0) up to (x1, y1), with the camera at (cx, cy). draw_world
+// calls this after the floors, before anything that stands on them.
+fn snow_layer_draw(x0, y0, x1, y1, cx, cy) {
+  if SNOW.depth <= 0 { return }
+  let rows = snow_layer()
+  let t = TILE * ZOOM
+  for ty in max(0, y0)..min(len(rows), y1) {
+    let row = rows[ty]
+    for tx in max(0, x0)..min(len(row), x1) {
+      let name = row[tx]
+      if name != "" { draw_sprite(name, tx * t - cx, ty * t - cy, false, ZOOM) }
+    }
+  }
+  // The hills stand on the snow. They're low enough to walk over.
+  for h in SNOW_LAYER.hills {
+    if h[0] >= x0 && h[0] < x1 && h[1] >= y0 && h[1] < y1 { draw_sprite(h[2], h[0] * t - cx, h[1] * t - cy, false, ZOOM) }
+  }
+}
+
+// Snowballs. With snow under the player and nothing else to do with E there, E makes a snowball, and the next
+// E throws it the way the player faces. It flies in an arc and bursts on a wall, a tree or the ground, and Mars
+// runs off when one hits him. `held` is the snowball in the player's hand; `balls` fly, `puffs` are bursts.
+let SNOWBALL = {held: false, balls: [], puffs: []}
+let SNOWBALL_SPEED = 170
+let SNOWBALL_LIFE = 0.6
+
+// True when the player stands in snow, so a snowball can be made.
+fn snow_underfoot() {
+  return snow_stage(floor((G.px + 8) / TILE), floor((G.py + 12) / TILE)) > 0
+}
+
+// The E prompt for snowballs, or nil.
+fn snowball_prompt() {
+  if G.map != "valley" { return nil }
+  if SNOWBALL.held { return "THROW" }
+  if snow_underfoot() { return "MAKE A SNOWBALL" }
+  return nil
+}
+
+// E with nothing else to do: makes a snowball, or throws the one in hand.
+fn snowball_use() {
+  let what = snowball_prompt()
+  if what == "MAKE A SNOWBALL" {
+    SNOWBALL.held = true
+    sound("scoop")
+  } else if what == "THROW" {
+    SNOWBALL.held = false
+    push(SNOWBALL.balls, {x: G.px + 8 + G.fx * 6, y: G.py + 8 + G.fy * 6, vx: G.fx * SNOWBALL_SPEED, vy: G.fy * SNOWBALL_SPEED, t: 0})
+    sound("throw")
+  }
+}
+
+fn snowball_burst(x, y) {
+  push(SNOWBALL.puffs, {x: x, y: y, t: 0})
+  sound("splat")
+}
+
+// Mars, hit by a snowball: he yowls and runs a few tiles further on, the way the snowball was going.
+fn mars_hit(vx, vy) {
+  let st = MARS
+  st.say = "MRRP"
+  st.sayT = 1.6
+  meow_sound("MRRP")
+  st.customer = nil
+  st.greeting = false
+  st.warpTo = nil
+  let spot = mars_pick_near(st.map, st.x + sign(vx) * abs(vx) / SNOWBALL_SPEED * 48, st.y + sign(vy) * abs(vy) / SNOWBALL_SPEED * 48, 2)
+  if spot != nil { mars_go(st, spot.x, spot.y) }
+}
+
+fn snowball_update(dt) {
+  // The snowball in hand is dropped when the player goes indoors.
+  if G.map != "valley" {
+    SNOWBALL.held = false
+    SNOWBALL.balls = []
+    SNOWBALL.puffs = []
+    return
+  }
+  let flying = []
+  for b in SNOWBALL.balls {
+    b.t += dt
+    b.x += b.vx * dt
+    b.y += b.vy * dt
+    let tx = floor(b.x / TILE)
+    let ty = floor(b.y / TILE)
+    let hit_mars = mars_here() && (b.x - MARS.x) * (b.x - MARS.x) + (b.y - 4 - MARS.y) * (b.y - 4 - MARS.y) <= 9 * 9
+    if hit_mars {
+      snowball_burst(b.x, b.y)
+      mars_hit(b.vx, b.vy)
+    } else if has(BLOCKED, tile_at(tx, ty)) && tile_at(tx, ty) != "w" {
+      snowball_burst(b.x - b.vx * dt, b.y - b.vy * dt)
+    } else if b.t >= SNOWBALL_LIFE {
+      // It lands. In the pond it sinks with a small splash.
+      if tile_at(tx, ty) == "w" {
+        sound("splash")
+      } else {
+        snowball_burst(b.x, b.y)
+      }
+    } else {
+      push(flying, b)
+    }
+  }
+  SNOWBALL.balls = flying
+  let puffs = []
+  for p in SNOWBALL.puffs {
+    p.t += dt
+    if p.t < 0.35 { push(puffs, p) }
+  }
+  SNOWBALL.puffs = puffs
+}
+
+// A snowball: a white ball with a dark outline, s pixels across, at (x, y) on the screen.
+fn draw_snowball(x, y, s) {
+  let z = ZOOM
+  fill_rect(x - z, y, (s + 2) * z, s * z, rgb(40, 36, 48))
+  fill_rect(x, y - z, s * z, (s + 2) * z, rgb(40, 36, 48))
+  fill_rect(x, y, s * z, s * z, rgb(246, 249, 255))
+  fill_rect(x + (s - 1) * z, y + (s - 1) * z, z, z, rgb(200, 210, 230))
+}
+
+// The snowball in hand, those in the air with their shadows, and the bursts. Drawn over the world.
+fn snowballs_draw() {
+  if G.map != "valley" { return }
+  let z = ZOOM
+  let cam = camera()
+  if SNOWBALL.held && !G.sitting {
+    draw_snowball(G.px * z - cam[0] + 12 * z, G.py * z - cam[1] + 9 * z, 3)
+  }
+  for b in SNOWBALL.balls {
+    let sx = b.x * z - cam[0]
+    let sy = b.y * z - cam[1]
+    // Up and down again: the ball is drawn above its shadow by the height of its arc.
+    let lift = sin(b.t / SNOWBALL_LIFE * 3.14159) * 7
+    fill_rect(sx - z, sy + 3 * z, 4 * z, z, rgba(0, 0, 0, 70))
+    draw_snowball(sx - z, sy - lift * z - 2 * z, 3)
+  }
+  for p in SNOWBALL.puffs {
+    let sx = p.x * z - cam[0]
+    let sy = p.y * z - cam[1]
+    let r = 1 + p.t * 18
+    let a = clamp(255 * (1 - p.t / 0.35), 0, 255)
+    for i in 0..8 {
+      let ang = i * 0.785
+      fill_rect(sx + cos(ang) * r * z, sy + sin(ang) * r * z * 0.7, z, z, rgba(246, 249, 255, a))
+    }
+    fill_rect(sx - z, sy - z, 2 * z, 2 * z, rgba(246, 249, 255, a))
+  }
+}

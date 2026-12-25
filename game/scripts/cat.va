@@ -490,6 +490,7 @@ fn mars_draw(cx, cy) {
     // The shadow is 8 pixels tall and centred on the paws, which are 2 pixels below his position.
     draw_sprite("player_shadow", st.x * z - cx - 8 * z, st.y * z - cy - 2 * z, false, z)
     draw_sprite(name, sx, sy, st.dir < 0, z)
+    mars_hat(name, sx, sy, st.dir < 0)
     if st.sayT > 0 {
         let tw = text_width(st.say, z)
         let bx = st.x * z - cx - tw / 2 - 4 * z

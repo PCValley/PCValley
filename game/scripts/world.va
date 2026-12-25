@@ -241,6 +241,7 @@ fn world_update(dt) {
     if near_bed() && !has(BED_BLOCKERS, ch) { G.prompt = "SLEEP" }
     if can_dig() && G.prompt == nil { G.prompt = "DIG" }
     if mars_near() { G.prompt = "FEED MARS" }
+    if G.prompt == nil { G.prompt = snowball_prompt() }
 }
 
 // Footsteps: the sound depends on the floor under the feet. A step every third of a second while walking.
@@ -337,6 +338,8 @@ fn interact() {
         examine(ch)
     } else if can_dig() {
         dig_here()
+    } else {
+        snowball_use()
     }
 }
 
@@ -363,7 +366,9 @@ fn draw_furniture_ending_at(tx, ty, cx, cy) {
   let here = decor_key(tx, ty)
   if has(G.furn, here) {
     let f = FURN[G.furn[here]]
-    if f.h == 1 { draw_sprite(f.sprite, tx * t - cx, ty * t - cy, false, ZOOM, f.turns) }
+    let sprite = f.sprite
+    if has(f, "blink") && floor(time_now() * 1.5) % 2 == 1 { sprite = f.blink }
+    if f.h == 1 { draw_sprite(sprite, tx * t - cx, ty * t - cy, false, ZOOM, f.turns) }
   }
   // Candles stand on the table or shelf they're on, so they're drawn with that row.
   if has(G.candles, here) {
@@ -397,6 +402,12 @@ fn draw_world() {
         draw_sprite(FURN[G.carpets[carpet_key]].sprite, tx * t - cx, ty * t - cy, false, ZOOM)
       }
     }
+  }
+
+  // Snow that has settled, and flakes that have just landed, lie on the floors under everything standing on them.
+  if G.map == "valley" {
+    snow_layer_draw(x0, y0, x1, y1, cx, cy)
+    snow_specks_draw(cx, cy)
   }
 
   // Then row by row, top to bottom. Each row draws its furniture and objects, then its trees,

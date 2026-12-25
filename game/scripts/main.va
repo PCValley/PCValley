@@ -22,8 +22,10 @@ import "secret.va"
 import "achievements.va"
 import "update.va"
 import "touch.va"
+import "season.va"
 
 fn init() {
+  season_check()
   sound_init()
   sound_apply()
   keys_apply()
@@ -46,6 +48,7 @@ fn update(dt) {
   // The title screen's day-night cycle runs even while a message is open.
   MENU.clock += dt
   ach_tick(dt)
+  season_update(dt)
   // Music follows the place, and the keys make their small sounds where they move through menus.
   music_update()
   if ui_busy() || G.scene != "play" {
@@ -109,6 +112,7 @@ fn update(dt) {
   }
   world_update(dt)
   mars_update(dt)
+  snowball_update(dt)
   day_update(dt)
   if key_pressed("e") { interact() }
 }
@@ -190,6 +194,8 @@ fn draw() {
     ach_draw()
   } else {
     draw_world()
+    snowballs_draw()
+    draw_world_snow()
     draw_night_overlay()
     if touch_ui() {
       touch_play_buttons()
