@@ -32,6 +32,7 @@ fn spot_free(tx, ty, id) {
   for i in 0..f.w {
     for j in 0..f.h {
       if !is_floor(tile_at(tx + i, ty + j)) { return false }
+      if bed_top_at(tx + i, ty + j) { return false }
       if furn_origin(tx + i, ty + j) != nil { return false }
     }
   }

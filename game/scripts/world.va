@@ -79,6 +79,12 @@ fn tile_at(tx, ty) {
     return ch
 }
 
+// True if tile (tx, ty) is the upper half of a bed. The bed's tile (B) is its lower half, and its sprite reaches up
+// over the tile above, which is floor on the map but is as solid as the rest of the bed.
+fn bed_top_at(tx, ty) {
+    return tile_at(tx, ty + 1) == "B"
+}
+
 // True if a 10x8 box with its top-left at (x, y) overlaps a blocked tile.
 fn blocked_at(x, y) {
     let x0 = floor(x / TILE)
@@ -88,6 +94,7 @@ fn blocked_at(x, y) {
     for ty in y0..y1 + 1 {
         for tx in x0..x1 + 1 {
             if has(BLOCKED, tile_at(tx, ty)) { return true }
+            if bed_top_at(tx, ty) { return true }
             if furniture_solid(tx, ty) { return true }
         }
     }

@@ -188,6 +188,9 @@ fn load_file(name) {
   G.regulars = []
   G.gifts = []
   SNOW.depth = 0
+  // A save without these lines starts with Mars hungry, instead of as full or round as the last game left him.
+  G.marsFed = 0
+  G.marsFat = 0
   for line in split(text, "\n") {
     let parts = split(line, "=")
     if len(parts) >= 2 { apply_save(parts[0], parts[1]) }

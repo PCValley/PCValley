@@ -51,6 +51,8 @@ fn mars_free(map, px, py) {
     let tx = floor(px / TILE)
     let ty = floor(py / TILE)
     if has(BLOCKED, mars_tile_at(map, tx, ty)) { return false }
+    // The upper half of a bed (see bed_top_at).
+    if mars_tile_at(map, tx, ty + 1) == "B" { return false }
     if map == "home" {
         let origin = furn_origin(tx, ty)
         if origin != nil && FURN[G.furn[origin]].solid == true { return false }
@@ -274,7 +276,7 @@ fn mars_react(st) {
     let r = random()
     if regular_trust(c.name) >= 10 && r < 0.4 {
         stat_add("selfFed", 1)
-        mars_eat([TF("{0} FEEDS MARS HIMSELF.", [T(c.name)])])
+        mars_eat([TF("{0} FEEDS MARS HIMSELF.", [T(c.name)])], false)
     } else if r < 0.7 {
         trust_add(c.name, 1)
         message([TF("{0} PETS MARS.", [T(c.name)])])
@@ -404,7 +406,7 @@ fn mars_feed_self() {
     }
     remove_at(G.fish, 0)
     sound("chomp")
-    mars_eat(["MARS ATE THE FISH. HE PURRS."])
+    mars_eat(["MARS ATE THE FISH. HE PURRS."], true)
 }
 
 fn ask_customer_menu() {
@@ -427,11 +429,13 @@ fn ask_customer_pick(i) {
     remove_at(G.fish, 0)
     sound("chomp")
     trust_add(c.name, 5)
-    mars_eat([TF("{0} FEEDS MARS. HE PURRS.", [T(c.name)])])
+    mars_eat([TF("{0} FEEDS MARS. HE PURRS.", [T(c.name)])], true)
 }
 
-// Mars eats, and purrs. Three meals in a day is too many: he goes round for the whole of the next day.
-fn mars_eat(lines) {
+// Mars eats, and purrs. Three fish from the player in a day is too many: he goes round for the whole of the next day.
+// `counts` is false for the snacks customers give him on their own, which the player doesn't choose, so they never make
+// him round.
+fn mars_eat(lines, counts) {
     MARS.customer = nil
     MARS.mode = "eat"
     MARS.timer = 2.5
@@ -439,8 +443,8 @@ fn mars_eat(lines) {
     MARS.warpTo = nil
     MARS.say = "MRAAAOOWWWWWW"
     MARS.sayT = 2.5
-    G.marsFed += 1
-    if G.marsFed >= MARS_OVERFED {
+    if counts { G.marsFed += 1 }
+    if counts && G.marsFed >= MARS_OVERFED {
         G.marsFed = 0
         G.marsFat = DAY_LEN
         stat_add("marsRounds", 1)
