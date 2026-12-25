@@ -25,7 +25,7 @@ extra money, and decorate your house. The engine, **CatEngine**, is written in C
 
 Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you caught, or pet him. The more he
 trusts you, the more he does: he rolls over, brings you a fish some mornings, plays with a cat toy if you buy one,
-and once he trusts you fully, a headbutt makes your next fishing luckier.
+and once he trusts you enough, fishing gets luckier.
 
 Three villagers, Elsa, Oskar and Nina, walk around the valley while the shop is open. Talk to them each day to become
 friends; friends come to the shop as customers and leave a tip. Part prices at the supplier change every day, and

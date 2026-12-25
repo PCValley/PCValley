@@ -5,7 +5,8 @@
 //
 // He learns to trust the player (G.marsBond, up to MARS_BOND_MAX): petting him raises it once a day, and so does each
 // fish the player feeds him. A cat toy at home raises it every day too, and he goes to play with it. Trusting the
-// player more, he rolls over when petted, brings a fish some mornings, and at full trust he brings luck when fishing.
+// player more, he rolls over when petted, brings a fish some mornings, and from MARS_LUCKY_BOND on he brings luck
+// when fishing.
 
 let MARS = {}
 let MARS_SPEED = 22
