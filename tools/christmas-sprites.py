@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Draws the Christmas sprites in game/assets/sprites: the tree (xmas_tree, and xmas_tree_lit with its lights the other
-way), Mars's Santa hat (santa_hat), and the tiles of snow lying in the valley (snow_*). Run it from the project root
+way), the Santa hats (santa_hat for Mars, santa_hat_front for John), the tiles and hills of snow lying in the valley
+(snow_*), and the marks snowballs leave (snowball_dent, snowball_splat). Run it from the project root
 after changing a sprite here:
 
     python3 tools/christmas-sprites.py
@@ -164,3 +165,49 @@ for size, (hw, hh) in enumerate([(9, 5), (12, 7), (15, 9)], start=1):
                 col = TOP
             im.putpixel((x, y), col)
     im.save(out + '/snow_hill_%d.png' % size)
+
+
+# John's Santa hat, seen from the front: a red cone leaning to his left with the pompom hanging there, on a white brim
+# that covers the top of his hair. Drawn 5 pixels above the top of his sprite.
+john_hat = [
+    ".......OOOO...",
+    "......ORRRRO..",
+    ".....ORRRRROO.",
+    "....ORRRRRROWO",
+    "...ORRRRRRROWO",
+    "..OWWWWWWWWWWO",
+    "..OWWWWWWWWWWO",
+    "...OOOOOOOOOO.",
+]
+im = Image.new('RGBA', (14, 8), _)
+for y, row in enumerate(john_hat):
+    for x, c in enumerate(row):
+        im.putpixel((x, y), {'.': _, 'O': O, 'R': R, 'W': W}[c])
+im.save(out + '/santa_hat_front.png')
+
+# Where a snowball lands. In snow it leaves a dent: a small hollow with its rim lit on one side and shadowed on the
+# other. On bare ground, a path or a wall it leaves a splat of white.
+dent = [
+    "..aaaa..",
+    ".abbbba.",
+    "abccccba",
+    ".bccccb.",
+    "..bbbb..",
+]
+im = Image.new('RGBA', (8, 5), _)
+for y, row in enumerate(dent):
+    for x, c in enumerate(row):
+        im.putpixel((x, y), {'.': _, 'a': SPARK, 'b': EDGE, 'c': SIDE}[c])
+im.save(out + '/snowball_dent.png')
+splat = [
+    "..s.ss..",
+    ".swwwws.",
+    "swwwwwws",
+    ".swwwws.",
+    "s.ssss.s",
+]
+im = Image.new('RGBA', (8, 5), _)
+for y, row in enumerate(splat):
+    for x, c in enumerate(row):
+        im.putpixel((x, y), {'.': _, 'w': TOP, 's': EDGE}[c])
+im.save(out + '/snowball_splat.png')

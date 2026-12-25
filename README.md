@@ -25,12 +25,12 @@ extra money, and decorate your house. The engine, **CatEngine**, is written in C
 
 Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you caught.
 
-From 20 December to 6 January, by your device's date, it snows in the valley and on the title screen, Mars wears a
-Santa hat, and each save gets a Christmas tree to put up at home. Flakes land where they fall, and the snow piles up
-in drifts that spread and deepen until the valley is white. Standing in it, press `E` to make a snowball and `E`
-again to throw it (Mars doesn't like being hit). After the season the snow melts, and the tree stays. To see it on
-another day, start the game with `--date 2026-12-25`. The Christmas sprites are drawn by
-[`tools/christmas-sprites.py`](tools/christmas-sprites.py).
+From 20 December to 6 January, by your device's date, it snows in the valley and on the title screen, John and Mars
+wear Santa hats, and each save gets a Christmas tree to put up at home. Flakes land where they fall, and the snow
+piles up in drifts that spread and deepen until the valley is white. Standing in it, press `E` to make a snowball and
+`E` again to throw it. It leaves a mark where it lands (and Mars doesn't like being hit). After the season the snow
+melts, and the tree stays. To see it on another day, start the game with `--date 2026-12-25`. The Christmas sprites
+are drawn by [`tools/christmas-sprites.py`](tools/christmas-sprites.py).
 
 ## Do not pile up my issues because of AI code
 

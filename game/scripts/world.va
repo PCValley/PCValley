@@ -408,6 +408,7 @@ fn draw_world() {
   if G.map == "valley" {
     snow_layer_draw(x0, y0, x1, y1, cx, cy)
     snow_specks_draw(cx, cy)
+    snowball_marks_draw(cx, cy)
   }
 
   // Then row by row, top to bottom. Each row draws its furniture and objects, then its trees,
@@ -450,6 +451,8 @@ fn draw_player(cx, cy) {
   // Sitting drops the body a few pixels, so it looks seated in the sofa.
   if G.sitting { bob = 4 }
   draw_sprite("player", px, py + bob * ZOOM, false, ZOOM)
+  // At Christmas he wears a Santa hat, its brim over the top of his hair.
+  if xmas_on() { draw_sprite("santa_hat_front", px, py + bob * ZOOM - 5 * ZOOM, false, ZOOM) }
 }
 
 

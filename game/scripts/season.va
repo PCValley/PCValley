@@ -344,7 +344,13 @@ fn snow_layer_draw(x0, y0, x1, y1, cx, cy) {
 // Snowballs. With snow under the player and nothing else to do with E there, E makes a snowball, and the next
 // E throws it the way the player faces. It flies in an arc and bursts on a wall, a tree or the ground, and Mars
 // runs off when one hits him. `held` is the snowball in the player's hand; `balls` fly, `puffs` are bursts.
-let SNOWBALL = {held: false, balls: [], puffs: []}
+let SNOWBALL = {held: false, balls: [], puffs: [], marks: []}
+// Marks left where snowballs land: a dent in snow, a splat on bare ground or a wall. Each stays for two minutes, and
+// the oldest goes when there are too many. They're forgotten when the player leaves the valley.
+let SNOWBALL_MARK_LIFE = 120
+let SNOWBALL_MARK_MAX = 40
+// Floors a snowball sticks to when it hits them: the walls and roofs of buildings.
+let SNOWBALL_STICKS = {wall_brick: true, shop_wall: true, wall_wood: true, roof_mid_top: true, roof_mid_bottom: true, roof_left_end_low: true, roof_right_end_low: true}
 let SNOWBALL_SPEED = 170
 let SNOWBALL_LIFE = 0.6
 
@@ -379,6 +385,18 @@ fn snowball_burst(x, y) {
   sound("splat")
 }
 
+// Leaves a mark at (x, y), in map pixels: a dent if snow lies there, otherwise a splat.
+fn snowball_mark(x, y) {
+  let name = "snowball_splat"
+  if snow_stage(floor(x / TILE), floor(y / TILE)) > 0 { name = "snowball_dent" }
+  let marks = []
+  let first = 0
+  if len(SNOWBALL.marks) >= SNOWBALL_MARK_MAX { first = 1 }
+  for i in first..len(SNOWBALL.marks) { push(marks, SNOWBALL.marks[i]) }
+  push(marks, {x: x, y: y, name: name, t: time_now()})
+  SNOWBALL.marks = marks
+}
+
 // Mars, hit by a snowball: he yowls and runs a few tiles further on, the way the snowball was going.
 fn mars_hit(vx, vy) {
   let st = MARS
@@ -398,6 +416,7 @@ fn snowball_update(dt) {
     SNOWBALL.held = false
     SNOWBALL.balls = []
     SNOWBALL.puffs = []
+    SNOWBALL.marks = []
     return
   }
   let flying = []
@@ -413,12 +432,20 @@ fn snowball_update(dt) {
       mars_hit(b.vx, b.vy)
     } else if has(BLOCKED, tile_at(tx, ty)) && tile_at(tx, ty) != "w" {
       snowball_burst(b.x - b.vx * dt, b.y - b.vy * dt)
+      // A wall or roof keeps a splat where it was hit, as high up as the ball was in its arc. A tree or a rock drops
+      // it at its foot.
+      if has(SNOWBALL_STICKS, FLOOR[tile_at(tx, ty)]) {
+        snowball_mark(b.x, b.y - snowball_lift(b) - 2)
+      } else {
+        snowball_mark(b.x - b.vx * dt, b.y - b.vy * dt)
+      }
     } else if b.t >= SNOWBALL_LIFE {
       // It lands. In the pond it sinks with a small splash.
       if tile_at(tx, ty) == "w" {
         sound("splash")
       } else {
         snowball_burst(b.x, b.y)
+        snowball_mark(b.x, b.y)
       }
     } else {
       push(flying, b)
@@ -431,6 +458,26 @@ fn snowball_update(dt) {
     if p.t < 0.35 { push(puffs, p) }
   }
   SNOWBALL.puffs = puffs
+}
+
+// How high a flying snowball is above the ground, in map pixels: up to 7 at the middle of its flight.
+fn snowball_lift(b) {
+  return sin(b.t / SNOWBALL_LIFE * 3.14159) * 7
+}
+
+// The marks snowballs have left, on the ground under everything standing on it. draw_world calls this after the
+// floors and the snow lying on them.
+fn snowball_marks_draw(cx, cy) {
+  if len(SNOWBALL.marks) == 0 { return }
+  let z = ZOOM
+  let now = time_now()
+  let kept = []
+  for m in SNOWBALL.marks {
+    if now - m.t > SNOWBALL_MARK_LIFE { continue }
+    push(kept, m)
+    draw_sprite(m.name, (m.x - 4) * z - cx, (m.y - 2) * z - cy, false, z)
+  }
+  if len(kept) < len(SNOWBALL.marks) { SNOWBALL.marks = kept }
 }
 
 // A snowball: a white ball with a dark outline, s pixels across, at (x, y) on the screen.
@@ -454,7 +501,7 @@ fn snowballs_draw() {
     let sx = b.x * z - cam[0]
     let sy = b.y * z - cam[1]
     // Up and down again: the ball is drawn above its shadow by the height of its arc.
-    let lift = sin(b.t / SNOWBALL_LIFE * 3.14159) * 7
+    let lift = snowball_lift(b)
     fill_rect(sx - z, sy + 3 * z, 4 * z, z, rgba(0, 0, 0, 70))
     draw_snowball(sx - z, sy - lift * z - 2 * z, 3)
   }
