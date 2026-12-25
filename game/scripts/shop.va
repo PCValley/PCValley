@@ -10,6 +10,12 @@ let BUILD = {sel: 0, choice: ["", "", "", "", "", ""]}
 // Most customers are new. Sometimes one of the regulars who have met Mars comes back (achievements.va).
 fn spawn_customer() {
     let t = CUSTOMERS[random_int(0, len(CUSTOMERS) - 1)]
+    // Now and then a villager you're friends with comes instead (villagers.va).
+    let friend = villager_customer(t)
+    if friend != nil {
+        push(G.queue, friend)
+        return
+    }
     if len(G.regulars) > 0 && random() < 0.3 {
         let reg = G.regulars[random_int(0, len(G.regulars) - 1)]
         push(G.queue, {name: reg.name, budget: t.budget, need: t.need, patience: t.patience, sprite: t.sprite, os: t.os, regular: true})
@@ -22,9 +28,13 @@ fn spawn_customer() {
 
 fn supplier_menu() {
     let items = []
+    // Today's prices (market.va), with how far each is from its usual price.
     for id in PART_ORDER {
         let p = PARTS[id]
-        push(items, T(p.name) + "  $" + str(p.cost))
+        let line = T(p.name) + "  $" + str(part_price(id))
+        let change = price_change(id)
+        if change != "" { line = line + "  " + change }
+        push(items, line)
     }
     push(items, "CANCEL")
     SHOP.ids = PART_ORDER
@@ -35,14 +45,15 @@ fn buy_part(i) {
     if i >= len(SHOP.ids) { return }
     let id = SHOP.ids[i]
     let p = PARTS[id]
-    if G.money < p.cost {
+    let price = part_price(id)
+    if G.money < price {
         message([TF("NOT ENOUGH MONEY FOR {0}.", [T(p.name)])])
         return
     }
-    G.money -= p.cost
+    G.money -= price
     sound("buy")
     push(G.inv, id)
-    message_then([TF("BOUGHT {0} FOR ${1}.", [T(p.name), p.cost])], supplier_menu)
+    message_then([TF("BOUGHT {0} FOR ${1}.", [T(p.name), price])], supplier_menu)
 }
 
 // ---- counter: serve customers and sell fish
@@ -119,6 +130,16 @@ fn serve_customer() {
     G.earned += price
     stat_add("sold", 1)
     sound("cash")
+    // A villager says something of their own and tips, more the better friends you are.
+    if c.villager == true {
+        let tip = villager_tip(c)
+        G.money += tip
+        G.earned += tip
+        let lines = [TF("SOLD A PC (SCORE {0}, {1}) FOR ${2}.", [pc.score, T(pc.os), price]), T(villager_named(c.name).story)]
+        if tip > 0 { push(lines, TF("{0} LEFT A TIP OF {1}.", [T(c.name), money_str(tip)])) }
+        message(lines)
+        return
+    }
     message([TF("SOLD A PC (SCORE {0}, {1}) FOR ${2}.", [pc.score, T(pc.os), price]),
              T(SERVE_QUIPS[random_int(0, len(SERVE_QUIPS) - 1)])])
 }

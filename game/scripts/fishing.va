@@ -1,11 +1,19 @@
 // Fishing mini-game, started by facing the pond and pressing E.
 // A marker sweeps back and forth; press E while it is inside the green zone to catch a fish.
+// In winter the pond is frozen and fished through its hole: ice fishing, where two winter fish bite as well (FISH
+// entries marked winter). When Mars trusts the player fully, he brings luck: the green zone is wider.
 
 let FISHING = {t: 0, zone: 0.5, zoneW: 0.2, result: "PRESS {E} WHEN THE MARKER IS IN THE GREEN"}
+
+// The green zone's width: wider when Mars trusts the player enough to bring luck (cat.va).
+let FISHING_ZONE = 0.2
+let FISHING_LUCKY_ZONE = 0.27
 
 fn fishing_start() {
     G.scene = "fish"
     FISHING.t = 0
+    FISHING.zoneW = FISHING_ZONE
+    if mars_lucky() { FISHING.zoneW = FISHING_LUCKY_ZONE }
     FISHING.zone = 0.2 + random() * 0.6
     FISHING.result = "PRESS {E} WHEN THE MARKER IS IN THE GREEN"
 }
@@ -14,23 +22,38 @@ fn marker() {
     return (sin(FISHING.t * 3.0) + 1) / 2
 }
 
-// How often a fish is caught, in percent, from its weight among all fish.
+// True while fishing through the ice.
+fn ice_fishing() {
+    return winter_on()
+}
+
+// The fish that can bite now: the winter ones only through the ice.
+fn biting_fish() {
+    let ids = []
+    for id in FISH_IDS {
+        if FISH[id].winter != true || ice_fishing() { push(ids, id) }
+    }
+    return ids
+}
+
+// How often a fish is caught, in percent, from its weight among the fish that can bite now.
 fn fish_chance(id) {
     let total = 0
-    for other in FISH_IDS { total += FISH[other].weight }
+    for other in biting_fish() { total += FISH[other].weight }
     return floor(FISH[id].weight * 100 / total + 0.5)
 }
 
-// Picks a fish id according to the weights in FISH.
+// Picks a fish id according to the weights in FISH, among the fish that can bite now.
 fn pick_fish() {
+    let ids = biting_fish()
     let total = 0
-    for id in FISH_IDS { total += FISH[id].weight }
+    for id in ids { total += FISH[id].weight }
     let r = random() * total
-    for id in FISH_IDS {
+    for id in ids {
         r -= FISH[id].weight
         if r < 0 { return id }
     }
-    return FISH_IDS[0]
+    return ids[0]
 }
 
 fn fishing_update(dt) {
@@ -59,7 +82,13 @@ fn fishing_update(dt) {
 fn fishing_draw() {
   let z = ZOOM
   let top = view_h()
-  fill_rect(0, 0, SCREEN_W, top, rgb(38, 96, 150))
+  // Through the ice: pale ice all round and the dark water of the hole in the middle.
+  let ice = ice_fishing()
+  if ice {
+    fill_rect(0, 0, SCREEN_W, top, rgb(184, 212, 236))
+  } else {
+    fill_rect(0, 0, SCREEN_W, top, rgb(38, 96, 150))
+  }
   let w = 360 * z
   let h = 18 * z
   let x = (SCREEN_W - w) / 2
@@ -69,12 +98,35 @@ fn fishing_draw() {
   for i in 1..12 {
     let wy = (20 + i * 18) * z
     if wy < y - 10 * z || wy > y + 76 * z {
-      fill_rect((20 + (i * 151) % across) * z, wy, 30 * z, 2 * z, rgb(90, 150, 210))
+      let streak = rgb(90, 150, 210)
+      if ice { streak = rgb(214, 232, 248) }
+      fill_rect((20 + (i * 151) % across) * z, wy, 30 * z, 2 * z, streak)
     }
   }
+  if ice {
+    // The hole, behind the bar and the text under it: an oval of dark water with a white rim, big enough that the
+    // white text stays on the water.
+    let hw = w + 110 * z
+    let hh = 150 * z
+    let hy = y + 30 * z - hh / 2
+    let rows = 22
+    for r in 0..rows {
+      let f = (r + 0.5) / rows * 2 - 1
+      let half = sqrt(max(0, 1 - f * f)) * hw / 2
+      let ry = hy + r * hh / rows
+      fill_rect(SCREEN_W / 2 - half - 4 * z, ry, half * 2 + 8 * z, hh / rows + z, rgb(236, 244, 252))
+      fill_rect(SCREEN_W / 2 - half, ry, half * 2, hh / rows + z, rgb(34, 80, 140))
+    }
+  }
+  let title = "FISHING"
+  let title_c = rgb(255, 255, 255)
+  if ice {
+    title = "ICE FISHING"
+    title_c = rgb(30, 60, 110)
+  }
   let title_x = 16 * z
-  if touch_ui() { title_x = floor((SCREEN_W - text_width(T("FISHING"), 2 * z)) / 2) }
-  draw_text(T("FISHING"), title_x, 12 * z, rgb(255, 255, 255), 2 * z)
+  if touch_ui() { title_x = floor((SCREEN_W - text_width(T(title), 2 * z)) / 2) }
+  draw_text(T(title), title_x, 12 * z, title_c, 2 * z)
 
   fill_rect(x, y, w, h, rgb(20, 30, 40))
   let zoneX = x + FISHING.zone * w - FISHING.zoneW * w / 2

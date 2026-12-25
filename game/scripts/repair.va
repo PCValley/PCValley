@@ -1,19 +1,55 @@
 // The repair shop: a second store on the valley road. It is boarded up until the main shop
-// reaches level 3. Once open, customers bring in broken PCs; fixing one uses a part from your
-// stock and pays a fee. Jobs are not saved, like the customer queue, and clear at the end of the day.
+// reaches level 3. Once open, customers bring in broken PCs. Each one shows a symptom, and the player works out which
+// part is broken by checking parts one at a time: checking a part that turns out fine costs part of the fee. Once the
+// broken part is found, fixing it uses a part of that kind from your stock (the cheapest you have) and pays what is
+// left of the fee. Jobs are not saved, like the customer queue, and clear at the end of the day.
 
 let REPAIR_MAX = 4
+// Each part checked that turns out fine takes this much off the fee, down to the lowest share.
+let REPAIR_WRONG_CUT = 0.25
+let REPAIR_LOWEST = 0.4
 
-let REPAIR_JOBS = [
-    {device: "LAPTOP", fault: "WON'T POWER ON", part: "psu_450", fee: 70},
-    {device: "DESKTOP", fault: "CRASHES UNDER LOAD", part: "ram_8", fee: 55},
-    {device: "DESKTOP", fault: "NO SIGNAL", part: "gpu_b", fee: 95},
-    {device: "TOWER", fault: "SLOW BOOT", part: "board_b", fee: 80},
+// The symptoms, and the kinds of part that can cause each one. The broken part is one of these, picked at random.
+let REPAIR_FAULTS = [
+    {fault: "WON'T POWER ON", kinds: ["psu", "board"]},
+    {fault: "CRASHES UNDER LOAD", kinds: ["ram", "psu", "gpu"]},
+    {fault: "NO SIGNAL", kinds: ["gpu", "board", "ram"]},
+    {fault: "SLOW BOOT", kinds: ["board", "ram", "cpu"]},
+    {fault: "OVERHEATS", kinds: ["cpu", "case"]},
+    {fault: "BEEPS AT START", kinds: ["ram", "board", "cpu"]},
+    {fault: "SHUTS OFF AT RANDOM", kinds: ["psu", "cpu", "case"]},
 ]
+let REPAIR_DEVICES = ["LAPTOP", "DESKTOP", "TOWER"]
+// The fee for fixing each kind of part.
+let REPAIR_FEE = {cpu: 110, gpu: 95, ram: 55, board: 80, psu: 70, case: 45}
+
+// The job being looked at, as its place in G.repairs.
+let REPAIR = {job: 0}
 
 // The repair shop opens with the third shop level.
 fn repair_open() {
     return G.shopLevel >= 3
+}
+
+// A new job: a device with a symptom. kind: the part that is really broken. options: the parts the player can check,
+// the possible causes and one more. checked: the parts checked so far. found: true once the broken part is known.
+fn repair_new_job() {
+    let f = REPAIR_FAULTS[random_int(0, len(REPAIR_FAULTS) - 1)]
+    let kind = f.kinds[random_int(0, len(f.kinds) - 1)]
+    let options = []
+    for k in f.kinds { push(options, k) }
+    let others = []
+    for k in SLOTS {
+        if index_of(options, k) < 0 { push(others, k) }
+    }
+    push(options, others[random_int(0, len(others) - 1)])
+    // In the order of the build screen, so the broken part isn't always first.
+    let ordered = []
+    for k in SLOTS {
+        if index_of(options, k) >= 0 { push(ordered, k) }
+    }
+    let device = REPAIR_DEVICES[random_int(0, len(REPAIR_DEVICES) - 1)]
+    return {device: device, fault: f.fault, kind: kind, options: ordered, checked: [], found: false, fee: REPAIR_FEE[kind]}
 }
 
 // Called every game step during shop hours: a new job arrives now and then.
@@ -22,14 +58,11 @@ fn repair_update(dt) {
     G.repairT -= dt
     if G.repairT <= 0 {
         G.repairT = random_int(20, 35)
-        if len(G.repairs) < REPAIR_MAX {
-            let t = REPAIR_JOBS[random_int(0, len(REPAIR_JOBS) - 1)]
-            push(G.repairs, {device: t.device, fault: t.fault, part: t.part, fee: t.fee})
-        }
+        if len(G.repairs) < REPAIR_MAX { push(G.repairs, repair_new_job()) }
     }
 }
 
-// The repair counter: pick a job to fix.
+// The repair counter: pick a job to look at.
 fn repair_menu() {
     if !repair_open() {
         message(["BOARDED UP. THE REPAIR SHOP OPENS WHEN THE SHOP REACHES LEVEL 3."])
@@ -41,7 +74,9 @@ fn repair_menu() {
     }
     let items = []
     for job in G.repairs {
-        push(items, TF("{0}: {1}  {2}", [T(job.device), T(job.fault), money_str(job.fee)]))
+        let what = T(job.fault)
+        if job.found { what = TF("BROKEN {0}", [T(SLOT_LABEL[job.kind])]) }
+        push(items, TF("{0}: {1}  {2}", [T(job.device), what, money_str(job.fee)]))
     }
     push(items, "CANCEL")
     menu_open("REPAIR JOBS", items, repair_pick)
@@ -49,16 +84,62 @@ fn repair_menu() {
 
 fn repair_pick(i) {
     if i >= len(G.repairs) { return }
-    let job = G.repairs[i]
-    if index_of(G.inv, job.part) < 0 {
-        message([TF("YOU NEED A {0} FOR THIS REPAIR.", [T(PARTS[job.part].name)])])
+    REPAIR.job = i
+    if G.repairs[i].found {
+        repair_fix()
+    } else {
+        repair_check_menu()
+    }
+}
+
+// The parts that can be checked: the ones not checked yet.
+fn repair_check_menu() {
+    let job = G.repairs[REPAIR.job]
+    let items = []
+    for k in job.options {
+        if index_of(job.checked, k) < 0 { push(items, SLOT_LABEL[k]) }
+    }
+    push(items, "CANCEL")
+    menu_open(TF("{0}: WHAT WILL YOU CHECK?", [T(job.fault)]), items, repair_check)
+}
+
+fn repair_check(i) {
+    let job = G.repairs[REPAIR.job]
+    let left = []
+    for k in job.options {
+        if index_of(job.checked, k) < 0 { push(left, k) }
+    }
+    if i >= len(left) { return }
+    let k = left[i]
+    push(job.checked, k)
+    if k == job.kind {
+        job.found = true
+        sound("pick")
+        message_then([TF("FOUND IT: THE {0} IS BROKEN.", [T(SLOT_LABEL[k])])], repair_fix)
         return
     }
-    remove_value(G.inv, job.part)
+    let lowest = floor(REPAIR_FEE[job.kind] * REPAIR_LOWEST)
+    job.fee = max(lowest, floor(job.fee - REPAIR_FEE[job.kind] * REPAIR_WRONG_CUT))
+    sound("miss")
+    message_then([TF("THE {0} IS FINE. THE FEE DROPS TO {1}.", [T(SLOT_LABEL[k]), money_str(job.fee)])], repair_check_menu)
+}
+
+// Replaces the broken part with the cheapest part of its kind in stock, and gets paid.
+fn repair_fix() {
+    let job = G.repairs[REPAIR.job]
+    let part = ""
+    for id in G.inv {
+        if PARTS[id].kind == job.kind && (part == "" || PARTS[id].cost < PARTS[part].cost) { part = id }
+    }
+    if part == "" {
+        message([TF("YOU NEED A {0} FOR THIS REPAIR.", [T(SLOT_LABEL[job.kind])])])
+        return
+    }
+    remove_value(G.inv, part)
     G.money += job.fee
     sound("cash")
     G.earned += job.fee
     stat_add("repairs", 1)
-    remove_at(G.repairs, i)
+    remove_at(G.repairs, REPAIR.job)
     message([TF("REPAIRED: {0}. PAID {1}.", [T(job.device), money_str(job.fee)])])
 }

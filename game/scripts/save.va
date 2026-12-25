@@ -76,6 +76,10 @@ fn write_save() {
     "dug=" + str(G.dug),
     "stats=" + ach_counters_text(),
     "regulars=" + regulars_text(),
+    "market=" + market_text(),
+    "marsBond=" + str(G.marsBond),
+    "marsPet=" + str(G.marsPet),
+    "friends=" + friends_text(),
   ]
   return write_file(SAVE.file, join(lines, "\n"))
 }
@@ -151,6 +155,14 @@ fn apply_save(key, value) {
     G.dug = num_or(value, 0)
   } else if key == "stats" {
     ach_load_counters(value)
+  } else if key == "market" {
+    market_restore(value)
+  } else if key == "marsBond" {
+    G.marsBond = clamp(num_or(value, 0), 0, MARS_BOND_MAX)
+  } else if key == "marsPet" {
+    G.marsPet = num_or(value, 0)
+  } else if key == "friends" {
+    friends_restore(value)
   } else if key == "regulars" {
     G.regulars = []
     for entry in list_of(value, ";") {
@@ -191,12 +203,21 @@ fn load_file(name) {
   // A save without these lines starts with Mars hungry, instead of as full or round as the last game left him.
   G.marsFed = 0
   G.marsFat = 0
+  // Saves from before these were kept: usual prices, a new friendship with Mars, and villagers not met yet.
+  market_reset()
+  G.marsBond = 0
+  G.marsPet = 0
+  G.friends = {}
+  villagers_reset()
   for line in split(text, "\n") {
     let parts = split(line, "=")
     if len(parts) >= 2 { apply_save(parts[0], parts[1]) }
   }
   if !has(MAPS, G.map) { G.map = "valley" }
-  if xmas_on() { SNOW.depth = max(SNOW.depth, SNOW_START_DEPTH) }
+  if winter_on() { SNOW.depth = max(SNOW.depth, SNOW_START_DEPTH) }
+  xmas_pack_away()
+  SNOW_LAYER.at = -1
+  snow_marks_clear()
   home_apply_level()
   shop_apply_level()
   if G.jailDays > 0 { G.scene = "jail" }

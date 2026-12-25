@@ -1,10 +1,22 @@
-// Christmas: from 20 December to 6 January, by the date on the player's device, it snows in the valley and on the
-// title screen, Mars wears a Santa hat, and each save gets a Christmas tree to put up at home, once. The rest of the
-// year none of it shows, and the tree stays where the player put it. `--date YYYY-MM-DD` tests another day.
+// The seasons, by the date on the player's device. `--date YYYY-MM-DD` tests another day.
+//
+// Winter, from 1 December to the end of February: it snows in the valley and on the title screen, snow piles up on
+// the ground, the trees and the bushes, the trees have lost their leaves, and snowballs can be made and thrown. The
+// road is laid with stones, which stay clear of snow, and the pond freezes over, so it can be walked on, but for one
+// hole in its middle to fish through.
+//
+// Christmas, from 20 December to 6 January: John and Mars wear Santa hats, a tree stands by the shop on the title
+// screen, and each save gets a Christmas tree to put up at home, once. When Christmas is over the tree is packed
+// away into the furniture storage, where it stays hidden until the next Christmas.
 
-// on: whether it's the season. checkT: seconds until the date is read again, so a game left running over midnight
-// on the 19th still starts the season.
-let SEASON = {on: false, checkT: 0}
+// on: whether it's Christmas. winter: whether it's winter. checkT: seconds until the date is read again, so a game
+// left running over midnight still starts or ends a season.
+let SEASON = {on: false, winter: false, checkT: 0}
+
+fn winter_date(date) {
+  let month = date[1]
+  return month == 12 || month == 1 || month == 2
+}
 
 fn xmas_date_in_season(date) {
   let month = date[1]
@@ -13,12 +25,18 @@ fn xmas_date_in_season(date) {
 }
 
 fn season_check() {
-  SEASON.on = xmas_date_in_season(local_date())
+  let date = local_date()
+  SEASON.on = xmas_date_in_season(date)
+  SEASON.winter = winter_date(date)
   SEASON.checkT = 60
 }
 
 fn xmas_on() {
   return SEASON.on
+}
+
+fn winter_on() {
+  return SEASON.winter
 }
 
 fn season_update(dt) {
@@ -27,6 +45,144 @@ fn season_update(dt) {
   snow_update(dt)
   snow_fall_update(dt)
   xmas_gift()
+  if G.scene == "play" {
+    xmas_pack_away()
+    thaw_rescue()
+  }
+}
+
+// When the ice is gone (winter has ended, or a save made out on the ice is loaded later in the year) and the player
+// stands in the pond, puts them on the nearest dry tile, the way they'd wade out.
+fn thaw_rescue() {
+  if winter_on() || G.map != "valley" || !box_in_water(G.px, G.py) { return }
+  let cx = floor((G.px + 4) / TILE)
+  let cy = floor((G.py + 12) / TILE)
+  for r in 1..12 {
+    for dy in -r..r + 1 {
+      for dx in -r..r + 1 {
+        if max(abs(dx), abs(dy)) != r { continue }
+        // The player's feet box (see blocked_at) inside the tile.
+        let x = (cx + dx) * TILE + 3
+        let y = (cy + dy) * TILE - 8
+        if !blocked_at(x, y) {
+          G.px = x
+          G.py = y
+          return
+        }
+      }
+    }
+  }
+}
+
+// True if the player's feet box at (x, y) overlaps pond water.
+fn box_in_water(x, y) {
+  for ty in floor((y + 8) / TILE)..floor((y + 15) / TILE) + 1 {
+    for tx in floor(x / TILE)..floor((x + 9) / TILE) + 1 {
+      if tile_at(tx, ty) == "w" { return true }
+    }
+  }
+  return false
+}
+
+// Out of the Christmas season, takes a Christmas tree that is still standing at home down into the furniture
+// storage. The storage doesn't list it until Christmas comes again (xmas_hidden).
+fn xmas_pack_away() {
+  if xmas_on() || !SAVE.on { return }
+  let standing = []
+  for key in keys(G.furn) {
+    if G.furn[key] == "xmas_tree" { push(standing, key) }
+  }
+  for key in standing {
+    del(G.furn, key)
+    push(G.furnOwned, "xmas_tree")
+  }
+}
+
+// True for furniture that is put away out of its season: the Christmas tree, outside Christmas.
+fn xmas_hidden(id) {
+  return id == "xmas_tree" && !xmas_on()
+}
+
+// The pond's hole in the ice, as [tx, ty] in the valley: the middle of the pond. The player walks out on the ice and
+// fishes from beside it. It is still water, so it can't be walked into.
+let ICE_HOLE = [23, 16]
+
+// The floor sprite `base` of valley tile (tx, ty), as it looks now: in winter the road is stone, the pond is ice
+// with its hole, and the dug-up square is a hole dug through the snow.
+fn winter_floor(base, tx, ty) {
+  if !winter_on() || G.map != "valley" { return base }
+  if base == "path" { return "path_stone" }
+  if base == "water" {
+    if tx == ICE_HOLE[0] && ty == ICE_HOLE[1] { return "ice_hole" }
+    return "ice"
+  }
+  if base == "dirt_dug" { return "dirt_dug_snow" }
+  return base
+}
+
+// Sliding on the ice. vx, vy: how fast the player is going, in pixels a second, which on ice only slowly follows
+// where they're heading: they take a moment to get going and to turn, and when they let go they glide on, slowing
+// down, until they stop or hit something. Off the ice they go where they head at once, as anywhere else.
+let ICE = {vx: 0, vy: 0}
+// How quickly the speed follows the way they head (per second), and how quickly it dies away when they let go.
+let ICE_GRIP = 2.2
+let ICE_GLIDE = 0.7
+
+// True while the player's feet are on the frozen pond.
+fn on_ice() {
+  return frozen_at(floor((G.px + 5) / TILE), floor((G.py + 12) / TILE))
+}
+
+// The player's speed for this frame, given the speed they're heading at (wx, wy).
+fn ice_velocity(wx, wy, dt) {
+  if !on_ice() {
+    ICE.vx = wx
+    ICE.vy = wy
+  } else {
+    let rate = ICE_GRIP
+    if wx == 0 && wy == 0 { rate = ICE_GLIDE }
+    let k = min(1, rate * dt)
+    ICE.vx += (wx - ICE.vx) * k
+    ICE.vy += (wy - ICE.vy) * k
+    // Too slow to see: stopped.
+    if abs(ICE.vx) < 2 && wx == 0 { ICE.vx = 0 }
+    if abs(ICE.vy) < 2 && wy == 0 { ICE.vy = 0 }
+  }
+  return [ICE.vx, ICE.vy]
+}
+
+// Bumping into something stops the slide that way: across (`across` true) or up and down.
+fn ice_stop(across) {
+  if across { ICE.vx = 0 } else { ICE.vy = 0 }
+}
+
+// True when valley tile (tx, ty) is pond under ice, which can be walked on but not fished. Only the hole can.
+fn frozen_at(tx, ty) {
+  if !winter_on() || G.map != "valley" || tile_at(tx, ty) != "w" { return false }
+  return tx != ICE_HOLE[0] || ty != ICE_HOLE[1]
+}
+
+// True for the square the player has dug up, which snow doesn't cover.
+fn dug_tile(tx, ty) {
+  return G.dug == 1 && G.secret == str(tx) + "," + str(ty)
+}
+
+// A valley tree: in leaf most of the year, bare in winter, with snow on its branches as deep as the snow on its
+// tile. `x` and `y` are where its sprite goes on screen.
+fn draw_tree(tx, ty, x, y) {
+  if !winter_on() {
+    draw_sprite("tree", x, y, false, ZOOM)
+    return
+  }
+  draw_sprite("tree_bare", x, y, false, ZOOM)
+  let stage = snow_stage(tx, ty)
+  if stage > 0 { draw_sprite("tree_snow_" + str(stage), x, y, false, ZOOM) }
+}
+
+// Snow on a bush, over the bush, as deep as the snow on its tile.
+fn draw_bush_snow(tx, ty, x, y) {
+  let stage = snow_stage(tx, ty)
+  if stage > 0 { draw_sprite("bush_snow_" + str(stage), x, y, false, ZOOM) }
 }
 
 // Gives this save its Christmas tree, the first time the player walks around in the season. It goes to the
@@ -113,7 +269,7 @@ fn flake_land(f) {
 }
 
 fn snow_fall_update(dt) {
-  if !xmas_on() || !SAVE.on || G.map != "valley" {
+  if !winter_on() || !SAVE.on || G.map != "valley" {
     FLAKES = []
     SPECKS = {list: [], next: 0}
     return
@@ -195,12 +351,12 @@ let SNOW = {depth: 0}
 let SNOW_SETTLE = 600
 let SNOW_MELT = 60
 let SNOW_START_DEPTH = 0.05
-// Ground that snow lies on. Water, floors and roofs stay clear.
-let SNOW_GROUND = {grass: true, flower: true, path: true, sand: true}
+// Ground that snow lies on. Water, floors, roofs and the road (stone in winter) stay clear.
+let SNOW_GROUND = {grass: true, flower: true, sand: true}
 
 fn snow_update(dt) {
   if !SAVE.on { return }
-  if xmas_on() {
+  if winter_on() {
     SNOW.depth = min(1, SNOW.depth + dt / SNOW_SETTLE)
   } else {
     SNOW.depth = max(0, SNOW.depth - dt / SNOW_MELT)
@@ -238,7 +394,7 @@ fn snow_stage(tx, ty) {
   let starts = snow_starts()
   if ty < 0 || ty >= len(starts) || tx < 0 || tx >= len(starts[ty]) { return 0 }
   let start = starts[ty][tx]
-  if start < 0 { return 0 }
+  if start < 0 || dug_tile(tx, ty) { return 0 }
   let lying = SNOW.depth - start
   if lying > 0.3 { return 3 }
   if lying > 0.12 { return 2 }
@@ -246,7 +402,8 @@ fn snow_stage(tx, ty) {
   return 0
 }
 
-// The sprite of snow on each valley tile ("" for none), as rows, for the depth in `at`. A snowy tile joins up with
+// The sprite of snow on each valley tile ("" for none), as rows, for the depth in `at`. Digging the square or loading
+// a save sets `at` to -1, so the rows are worked out again. A snowy tile joins up with
 // the snowy tiles next to it and ends in an edge towards the others (the tiles are drawn by
 // tools/christmas-sprites.py), so the snow lies as one layer, with its side showing along the bottom edge as it gets
 // deeper. The stages only change every few seconds, so the rows are worked out again when the depth has moved by a
@@ -269,10 +426,11 @@ fn snow_hill_size(starts, stages, tx, ty) {
 }
 
 // True if snow on a tile runs on into tile (tx, ty) without an edge: it has snow too, or it's something snow doesn't
-// lie on, such as a wall, the pond or the map's edge, which the snow goes right up to. Only bare ground gets an edge.
+// lie on, such as a wall, the pond, the stone road, the dug-up square (drawn with snow around its hole) or the map's
+// edge, which the snow goes right up to. Only bare ground gets an edge.
 fn snow_joins(starts, stages, tx, ty) {
   if ty < 0 || ty >= len(starts) || tx < 0 || tx >= len(starts[ty]) { return true }
-  return starts[ty][tx] < 0 || stages[ty][tx] > 0
+  return starts[ty][tx] < 0 || stages[ty][tx] > 0 || dug_tile(tx, ty)
 }
 
 fn snow_layer() {
@@ -397,6 +555,107 @@ fn snowball_mark(x, y) {
   SNOWBALL.marks = marks
 }
 
+// Footprints in the snow: as John walks through snow he leaves a print every few pixels, left foot and right foot in
+// turn, which fade away after a while as fresh snow covers them. x, y: the print's centre in map pixels. side: the
+// way he was walking ("v" up or down, "h" sideways), which way the print lies. t: when it was made.
+let FOOTPRINTS = {list: [], walked: 0, left: false, lx: -1, ly: -1}
+let FOOTPRINT_GAP = 6
+let FOOTPRINT_LIFE = 60
+let FOOTPRINT_MAX = 120
+
+fn footprints_update() {
+  let f = FOOTPRINTS
+  // Indoors the prints stay where they are in the valley (they're only drawn there), fading as usual, and the walk
+  // starts again from the door.
+  if G.map != "valley" {
+    f.lx = -1
+    return
+  }
+  let x = G.px + 8
+  let y = G.py + 14
+  if f.lx < 0 || G.sitting {
+    f.lx = x
+    f.ly = y
+    return
+  }
+  let dx = x - f.lx
+  let dy = y - f.ly
+  f.lx = x
+  f.ly = y
+  let moved = abs(dx) + abs(dy)
+  // A jump (a door, or loading a save) leaves no trail.
+  if moved == 0 || moved > 8 { return }
+  f.walked += moved
+  if f.walked < FOOTPRINT_GAP { return }
+  f.walked = 0
+  f.left = !f.left
+  let side = "v"
+  if abs(dx) > abs(dy) { side = "h" }
+  // Each foot sets down a little to its own side of the way he walks.
+  let off = 2
+  if f.left { off = -2 }
+  let px = x
+  let py = y
+  if side == "v" { px += off } else { py += off }
+  // Only in snow: a step onto the road, or with a foot over its edge, leaves no print.
+  if !print_in_snow(px, py, side) { return }
+  let list = []
+  let first = 0
+  if len(f.list) >= FOOTPRINT_MAX { first = 1 }
+  for i in first..len(f.list) { push(list, f.list[i]) }
+  push(list, {x: px, y: py, side: side, t: time_now()})
+  f.list = list
+}
+
+// The size of a print, in pixels: [w, h], longer the way the player walked.
+fn print_size(side) {
+  if side == "h" { return [3, 2] }
+  return [2, 3]
+}
+
+// True when the whole print at (x, y) lies in snow: all four of its corners are on snowy tiles.
+fn print_in_snow(x, y, side) {
+  let s = print_size(side)
+  let x0 = floor(x - s[0] / 2)
+  let y0 = floor(y - s[1] / 2)
+  let x1 = x0 + s[0] - 1
+  let y1 = y0 + s[1] - 1
+  return snow_stage(floor(x0 / TILE), floor(y0 / TILE)) > 0 && snow_stage(floor(x1 / TILE), floor(y0 / TILE)) > 0 &&
+    snow_stage(floor(x0 / TILE), floor(y1 / TILE)) > 0 && snow_stage(floor(x1 / TILE), floor(y1 / TILE)) > 0
+}
+
+// Forgets the footprints and snowball marks, for a game that is loaded or started: they belong to the last one.
+fn snow_marks_clear() {
+  FOOTPRINTS.list = []
+  FOOTPRINTS.lx = -1
+  SNOWBALL.marks = []
+}
+
+// The footprints, on the snow under everything standing on it. Each is a small dent: a shadow at its far edge and a
+// paler hollow, fading out over the last third of its life.
+fn footprints_draw(cx, cy) {
+  let f = FOOTPRINTS
+  if len(f.list) == 0 { return }
+  let z = ZOOM
+  let now = time_now()
+  let kept = []
+  for p in f.list {
+    let age = now - p.t
+    // Prints go when they're old, or when the snow they were in has melted.
+    if age > FOOTPRINT_LIFE || !print_in_snow(p.x, p.y, p.side) { continue }
+    push(kept, p)
+    let fade = min(1, (FOOTPRINT_LIFE - age) / (FOOTPRINT_LIFE / 3))
+    let s = print_size(p.side)
+    let w = s[0]
+    let h = s[1]
+    let sx = floor(p.x - w / 2) * z - cx
+    let sy = floor(p.y - h / 2) * z - cy
+    fill_rect(sx, sy, w * z, h * z, rgba(176, 190, 218, floor(200 * fade)))
+    fill_rect(sx, sy, w * z, z, rgba(140, 154, 188, floor(200 * fade)))
+  }
+  if len(kept) < len(f.list) { f.list = kept }
+}
+
 // Mars, hit by a snowball: he yowls and runs a few tiles further on, the way the snowball was going.
 fn mars_hit(vx, vy) {
   let st = MARS
@@ -411,12 +670,11 @@ fn mars_hit(vx, vy) {
 }
 
 fn snowball_update(dt) {
-  // The snowball in hand is dropped when the player goes indoors.
+  // The snowball in hand is dropped when the player goes indoors. The marks stay in the valley, fading as usual.
   if G.map != "valley" {
     SNOWBALL.held = false
     SNOWBALL.balls = []
     SNOWBALL.puffs = []
-    SNOWBALL.marks = []
     return
   }
   let flying = []

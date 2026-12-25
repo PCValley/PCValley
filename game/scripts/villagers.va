@@ -1,0 +1,207 @@
+// The villagers: three neighbours who walk about the valley while the shop is open, each near their own part of it.
+// Walk up to one and press E to talk. Talking to someone on a new day makes you better friends (G.friends) and they
+// tell you something new: gossip, and tips about the game. Friends come to the shop as customers now and then, and
+// tip when you sell them a PC, more the better friends you are.
+
+// name: shown and translated like other text. home: the tile they stay near. lines: what they say, one more each new
+// day you talk. story: what they say when you sell them a PC.
+let VILLAGERS = [
+  {name: "ELSA", sprite: "villager_elsa", home: [14, 16], lines: [
+    "THE POND FREEZES IN WINTER. THE BEST FISH WAIT UNDER THE ICE.",
+    "I SAW MARS STEAL A SAUSAGE TODAY. I DIDN'T SEE ANYTHING.",
+    "PART PRICES CHANGE EVERY DAY. BUY WHEN THEY'RE LOW.",
+  ], story: "NOW I CAN LOOK UP FISH WHILE I FISH."},
+  {name: "OSKAR", sprite: "villager_oskar", home: [11, 7], lines: [
+    "WHEN A PC WON'T START, IT'S USUALLY THE POWER SUPPLY. USUALLY.",
+    "BACK IN MY DAY, A COMPUTER FILLED A WHOLE ROOM.",
+    "CHECK THE LIKELY PARTS FIRST. IT SAVES TIME AND MONEY.",
+  ], story: "IT'S FASTER THAN MY OLD ONE. MUCH SMALLER, TOO."},
+  {name: "NINA", sprite: "villager_nina", home: [34, 9], lines: [
+    "CAN YOU MAKE MY PC GO FASTER? MAYBE WITH MORE RGB?",
+    "MARS LIKES IT WHEN YOU PET HIM. CATS KNOW WHO'S NICE.",
+    "I'M SAVING UP FOR A GAMING PC. ONE DAY!",
+  ], story: "I SAVED UP FOR THIS ONE. THANK YOU!"},
+]
+
+let VILLAGER_SPEED = 26
+// How far from home a villager wanders, in tiles, and how close the player has to be to talk.
+let VILLAGER_RANGE = 4
+let VILLAGER_TALK = 22
+// A friend comes to the shop once you've talked on this many days, and this often among the customers.
+let VILLAGER_VISIT_LEVEL = 2
+let VILLAGER_VISIT_CHANCE = 0.25
+// The tip for a PC: this much for each day you've talked, up to the most.
+let VILLAGER_TIP = 5
+let VILLAGER_TIP_MAX = 50
+
+// Where each villager is now: {x, y} (their feet, in valley pixels), path, timer, dir, animT, walking.
+let VIL = []
+
+fn villagers_reset() {
+  VIL = []
+  for v in VILLAGERS {
+    push(VIL, {x: v.home[0] * TILE + TILE / 2, y: v.home[1] * TILE + TILE / 2, path: [], timer: random() * 3, dir: 1,
+               animT: 0, walking: false})
+  }
+}
+
+// True while villager i is out in the valley: during shop hours, unless they're at the shop as a customer.
+fn villager_out(i) {
+  if !G.shopOpen { return false }
+  for c in G.queue {
+    if c.name == VILLAGERS[i].name { return false }
+  }
+  return true
+}
+
+fn villagers_update(dt) {
+  if len(VIL) == 0 { villagers_reset() }
+  for i in 0..len(VIL) {
+    let st = VIL[i]
+    st.animT += dt
+    if st.walking {
+      if len(st.path) == 0 {
+        st.walking = false
+        st.timer = 2 + random() * 4
+      } else {
+        let wp = st.path[0]
+        let tx = wp[0] * TILE + TILE / 2
+        let ty = wp[1] * TILE + TILE / 2
+        let dx = tx - st.x
+        let dy = ty - st.y
+        let dist = sqrt(dx * dx + dy * dy)
+        let step = VILLAGER_SPEED * dt
+        if dist <= step {
+          st.x = tx
+          st.y = ty
+          remove_at(st.path, 0)
+        } else {
+          if abs(dx) > 0.1 {
+            if dx < 0 { st.dir = -1 } else { st.dir = 1 }
+          }
+          st.x += dx / dist * step
+          st.y += dy / dist * step
+        }
+      }
+    } else {
+      // Standing still a moment, then off to another spot near home. Someone being talked to waits.
+      st.timer -= dt
+      if st.timer <= 0 {
+        let v = VILLAGERS[i]
+        let spot = mars_pick_near("valley", v.home[0] * TILE + TILE / 2, v.home[1] * TILE + TILE / 2, VILLAGER_RANGE)
+        let route = nil
+        if spot != nil { route = mars_route("valley", floor(st.x / TILE), floor(st.y / TILE), floor(spot.x / TILE), floor(spot.y / TILE)) }
+        if route == nil {
+          st.timer = 2
+        } else {
+          st.path = route
+          st.walking = true
+        }
+      }
+    }
+  }
+}
+
+// The villager close enough to talk to, as their place in VILLAGERS, or -1.
+fn villager_near() {
+  if G.map != "valley" || len(VIL) == 0 { return -1 }
+  let fx = G.px + 8
+  let fy = G.py + 14
+  for i in 0..len(VIL) {
+    if !villager_out(i) { continue }
+    let dx = VIL[i].x - fx
+    let dy = VIL[i].y - fy
+    if dx * dx + dy * dy <= VILLAGER_TALK * VILLAGER_TALK { return i }
+  }
+  return -1
+}
+
+// How good friends the player is with a villager: the number of days they've talked.
+fn friend_level(name) {
+  if !has(G.friends, name) { return 0 }
+  return G.friends[name].level
+}
+
+// Talking to villager i: they turn to the player and say their next line. The first talk each day makes you
+// better friends.
+fn villager_talk(i) {
+  let v = VILLAGERS[i]
+  let st = VIL[i]
+  st.walking = false
+  st.path = []
+  st.timer = 3
+  if G.px + 8 < st.x { st.dir = -1 } else { st.dir = 1 }
+  if !has(G.friends, v.name) { G.friends[v.name] = {level: 0, day: 0} }
+  let f = G.friends[v.name]
+  let line = v.lines[f.level % len(v.lines)]
+  if f.day != G.day {
+    f.level += 1
+    f.day = G.day
+  }
+  sound("pick")
+  message([T(v.name) + ":", line])
+}
+
+// A friend who comes to the shop instead of an ordinary customer, as a queue entry made from the customer type `t`,
+// or nil. They aren't renamed when they meet Mars, as they have names already (regular is true).
+fn villager_customer(t) {
+  if random() >= VILLAGER_VISIT_CHANCE { return nil }
+  let pick = []
+  for i in 0..len(VILLAGERS) {
+    let v = VILLAGERS[i]
+    if friend_level(v.name) >= VILLAGER_VISIT_LEVEL && villager_out(i) { push(pick, v) }
+  }
+  if len(pick) == 0 { return nil }
+  let v = pick[random_int(0, len(pick) - 1)]
+  return {name: v.name, budget: t.budget, need: t.need, patience: t.patience, sprite: v.sprite, os: t.os,
+          regular: true, villager: true}
+}
+
+// The villager with this name, or nil.
+fn villager_named(name) {
+  for v in VILLAGERS {
+    if v.name == name { return v }
+  }
+  return nil
+}
+
+// Selling a PC to a friend: their tip, which is added to the price, and what they say.
+fn villager_tip(c) {
+  return min(VILLAGER_TIP_MAX, friend_level(c.name) * VILLAGER_TIP)
+}
+
+// The villagers who are out, standing on row `ty` of the valley, drawn like the player: a shadow, and a little bounce
+// while walking.
+fn villagers_draw_row(ty, cx, cy) {
+  if G.map != "valley" || len(VIL) == 0 { return }
+  let z = ZOOM
+  for i in 0..len(VIL) {
+    let st = VIL[i]
+    if !villager_out(i) || floor(st.y / TILE) != ty { continue }
+    let bob = 0
+    if st.walking { bob = -floor(abs(sin(st.animT * 12)) * 3) }
+    let sx = (st.x - 8) * z - cx
+    let sy = (st.y - 14) * z - cy
+    draw_sprite("player_shadow", sx, sy + 12 * z, false, z)
+    draw_sprite(VILLAGERS[i].sprite, sx, sy + bob * z, st.dir < 0, z)
+    if xmas_on() { draw_sprite("santa_hat_front", sx + z, sy + bob * z - 7 * z, false, z) }
+  }
+}
+
+// "ELSA:3:12;OSKAR:1:4" (name, level, last day talked) for the save file.
+fn friends_text() {
+  let parts = []
+  for name in keys(G.friends) {
+    let f = G.friends[name]
+    push(parts, name + ":" + str(f.level) + ":" + str(f.day))
+  }
+  return join(parts, ";")
+}
+
+fn friends_restore(text) {
+  G.friends = {}
+  for entry in list_of(text, ";") {
+    let p = split(entry, ":")
+    if len(p) == 3 && villager_named(p[0]) != nil { G.friends[p[0]] = {level: num_or(p[1], 0), day: num_or(p[2], 0)} }
+  }
+}

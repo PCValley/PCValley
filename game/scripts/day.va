@@ -43,9 +43,17 @@ fn end_day() {
   G.shopOpen = true
   G.queue = []
   G.repairs = []
+  // The new morning: prices move (market.va), and Mars may have brought a fish (cat.va). Both are told after the
+  // usual lines, and saved with the day.
+  let lines = [TF("DAY {0} IS OVER. YOU EARNED {1}.", [finished, money_str(earned)]),
+               TF("SAVED. GOOD MORNING, DAY {0}!", [G.day])]
+  let deal = market_new_day()
+  if deal != "" { push(lines, deal) }
+  let gift = mars_morning_gift()
+  if gift != "" { push(lines, gift) }
+  mars_toy_day()
   save_game()
-  message([TF("DAY {0} IS OVER. YOU EARNED {1}.", [finished, money_str(earned)]),
-           TF("SAVED. GOOD MORNING, DAY {0}!", [G.day])])
+  message(lines)
   if G.shopLevel >= 4 {
     offers_tick()
     if finished % 10 == 0 { tax_day() }

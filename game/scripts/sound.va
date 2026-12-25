@@ -67,11 +67,14 @@ fn sound_init() {
     [1, 380, 300, 0.1, 0.5, 0.16, 20.0, 0.05, 0.2, 600],
   ])
 
-  // A short fanfare for the CatEngine logo: 20 sixteenth notes at 180 beats a minute, under 2 seconds. It plays once,
-  // and to its end: the title music asked for meanwhile waits for it.
+  // A short fanfare for the CatEngine logo: 24 sixteenth notes at 180 beats a minute, 2 seconds. The last notes are
+  // held ("~") so the final C rings out and fades rather than stopping short. It plays once, and to its end: the
+  // title music asked for meanwhile waits for it.
   music_define("intro", 180, [
-    [0, 0.4, ["C5", "-", "E5", "-", "G5", "-", "C6", "-", "E6", "-", "-", "-", "G5", "-", "-", "-", "C6", "-", "-", "-"]],
-    [1, 0.45, ["C3", "-", "-", "-", "G2", "-", "-", "-", "C3", "-", "-", "-", "G2", "-", "-", "-", "C3", "-", "-", "-"]],
+    [0, 0.4, ["C5", "-", "E5", "-", "G5", "-", "C6", "-", "E6", "~", "~", "~", "G5", "~", "~", "~",
+              "C6", "~", "~", "~", "~", "~", "~", "~"]],
+    [1, 0.45, ["C3", "~", "~", "~", "G2", "~", "~", "~", "C3", "~", "~", "~", "G2", "~", "~", "~",
+               "C3", "~", "~", "~", "~", "~", "~", "~"]],
   ], true)
   music_define("menu", 80, [
     [1, 0.22, ["C4", "-", "E4", "-", "G4", "-", "C5", "-", "B4", "-", "G4", "-", "E4", "-", "G4", "-",

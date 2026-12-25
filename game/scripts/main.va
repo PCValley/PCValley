@@ -23,6 +23,8 @@ import "achievements.va"
 import "update.va"
 import "touch.va"
 import "season.va"
+import "market.va"
+import "villagers.va"
 
 fn init() {
   season_check()
@@ -112,7 +114,9 @@ fn update(dt) {
   }
   world_update(dt)
   mars_update(dt)
+  villagers_update(dt)
   snowball_update(dt)
+  footprints_update()
   day_update(dt)
   if key_pressed("e") { interact() }
 }

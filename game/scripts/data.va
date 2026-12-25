@@ -57,6 +57,9 @@ fn new_state() {
   jailDays: 0,             // days left in a cell
   offers: [],              // manufacturer prebuilt offers waiting at the desk
   gifts: [],               // seasonal gifts this save has had, such as "xmas_tree", so each comes once
+  marsBond: 0,             // how much Mars trusts the player, 0 to MARS_BOND_MAX: petting and fish raise it (cat.va)
+  marsPet: 0,              // the day Mars was last petted, so petting raises his trust once a day
+  friends: {},             // villagers the player has talked to: name -> {level, day} (villagers.va)
   px: 0,
   py: 0,
   fx: 0,                   // facing direction, in tiles
@@ -102,13 +105,16 @@ let CUSTOMERS = [
   {name: "STREAMER", budget: 2720, need: 60, patience: 60, sprite: "customer_b", os: "macOS"},
 ]
 
+// winter: caught only through the hole in the ice, in winter (fishing.va).
 let FISH = {
   carp: {name: "CARP", value: 5, weight: 50},
   bass: {name: "BASS", value: 15, weight: 30},
   trout: {name: "TROUT", value: 28, weight: 15},
   koi: {name: "GOLDEN KOI", value: 100, weight: 5},
+  pike: {name: "PIKE", value: 40, weight: 18, winter: true},
+  char: {name: "ARCTIC CHAR", value: 65, weight: 9, winter: true},
 }
-let FISH_IDS = ["carp", "bass", "trout", "koi"]
+let FISH_IDS = ["carp", "bass", "trout", "koi", "pike", "char"]
 
 // Things that happen while a PC is built, and things customers say, picked at random for a laugh.
 let BUILD_QUIPS = [
@@ -155,16 +161,17 @@ let FURN = {
   sofa_2: {name: "SOFA", sprite: "sofa", w: 2, h: 1, turns: 2, cw: "sofa_3", ccw: "sofa_1", layer: "furn", solid: true},
   sofa_3: {name: "SOFA", sprite: "sofa", w: 1, h: 2, turns: 3, cw: "sofa", ccw: "sofa_2", layer: "furn", solid: true},
   sofa_v: {name: "SOFA", sprite: "sofa", w: 1, h: 2, turns: 1, cw: "sofa_2", ccw: "sofa", layer: "furn", solid: true},
-  plant: {name: "PLANT", price: 25, sprite: "plant", w: 1, h: 1, turns: 0, cw: "plant", ccw: "plant", layer: "furn"},
+  plant: {name: "PLANT", price: 25, sprite: "plant", w: 1, h: 1, turns: 0, cw: "plant", ccw: "plant", layer: "furn", solid: true},
   table: {name: "TABLE", price: 60, sprite: "table", w: 1, h: 1, turns: 0, cw: "table", ccw: "table", layer: "furn", solid: true, top: true},
   shelf: {name: "SHELF", price: 50, sprite: "shelf", w: 1, h: 1, turns: 0, cw: "shelf", ccw: "shelf", layer: "furn", solid: true, top: true},
   carpet: {name: "CARPET", price: 35, sprite: "carpet", w: 1, h: 1, turns: 0, cw: "carpet", ccw: "carpet", layer: "floor"},
   candle: {name: "CANDLE", price: 10, sprite: "candle", w: 1, h: 1, turns: 0, cw: "candle", ccw: "candle", layer: "top"},
+  toy: {name: "CAT TOY", price: 20, sprite: "cat_toy", w: 1, h: 1, turns: 0, cw: "toy", ccw: "toy", layer: "furn"},
   catbed: {name: "CAT BED", price: 45, sprite: "catbed", w: 1, h: 1, turns: 0, cw: "catbed", ccw: "catbed", layer: "furn"},
   // A Christmas gift (season.va), not sold. Its lights blink between its two sprites.
   xmas_tree: {name: "CHRISTMAS TREE", sprite: "xmas_tree", blink: "xmas_tree_lit", w: 1, h: 1, turns: 0, cw: "xmas_tree", ccw: "xmas_tree", layer: "furn", solid: true},
 }
-let FURN_IDS = ["rug", "sofa", "plant", "table", "shelf", "carpet", "candle", "catbed"]
+let FURN_IDS = ["rug", "sofa", "plant", "table", "shelf", "carpet", "candle", "catbed", "toy"]
 
 fn money_str(n) {
   return "$" + str(n)

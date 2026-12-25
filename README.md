@@ -23,14 +23,29 @@ PCValley is a farming-and-shop sim. It runs on CatEngine, which shows its start-
 extra money, and decorate your house. The engine, **CatEngine**, is written in C++; the game itself is written in
 **VaLang**, a small scripting language (see [`engine/docs/VALANG.md`](engine/docs/VALANG.md)).
 
-Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you caught.
+Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you caught, or pet him. The more he
+trusts you, the more he does: he rolls over, brings you a fish some mornings, plays with a cat toy if you buy one,
+and once he trusts you fully, a headbutt makes your next fishing luckier.
 
-From 20 December to 6 January, by your device's date, it snows in the valley and on the title screen, John and Mars
-wear Santa hats, and each save gets a Christmas tree to put up at home. Flakes land where they fall, and the snow
-piles up in drifts that spread and deepen until the valley is white. Standing in it, press `E` to make a snowball and
-`E` again to throw it. It leaves a mark where it lands (and Mars doesn't like being hit). After the season the snow
-melts, and the tree stays. To see it on another day, start the game with `--date 2026-12-25`. The Christmas sprites
-are drawn by [`tools/christmas-sprites.py`](tools/christmas-sprites.py).
+Three villagers, Elsa, Oskar and Nina, walk around the valley while the shop is open. Talk to them each day to become
+friends; friends come to the shop as customers and leave a tip. Part prices at the supplier change every day, and
+the morning message tells you which parts are cheaper or dearer. Repair jobs give a symptom, not the answer: check the
+parts you suspect, and each wrong check lowers the fee.
+
+In winter, from 1 December to the end of February by your device's date, it snows in the valley and on the title
+screen, and the trees lose their leaves. Flakes land where they fall, and the snow piles up in drifts that spread and
+deepen until the valley is white, with snow on the branches and the bushes. The road is laid with stones that stay
+clear, and the pond freezes over, so you can walk out on it to the one hole in its middle and fish there, for pike and
+arctic char that only bite in winter. Standing in it, press `E` to make a
+snowball and `E` again to throw it. It leaves a mark where it lands (and Mars doesn't like being hit). After winter
+the snow melts.
+
+At Christmas, from 20 December to 6 January, John and Mars wear Santa hats, and each save gets a Christmas tree to
+put up at home. After Christmas the tree is packed away until the next one. To see another day, start the game with
+`--date 2026-12-25` (or `--date 2027-02-10` for winter after Christmas). The sprites are drawn by
+[`tools/christmas-sprites.py`](tools/christmas-sprites.py) and [`tools/winter-sprites.py`](tools/winter-sprites.py).
+
+To draw sprites in the game's style, see the art guide, [`docs/ART-GUIDE.md`](docs/ART-GUIDE.md).
 
 ## Do not pile up my issues because of AI code
 

@@ -161,11 +161,22 @@ fn decor_close() {
   G.scene = "play"
 }
 
+// Where in G.furnOwned each item the storage lists is. Furniture put away out of its season, such as the Christmas
+// tree after Christmas, is left out.
+fn decor_stored() {
+  let shown = []
+  for i in 0..len(G.furnOwned) {
+    if !xmas_hidden(G.furnOwned[i]) { push(shown, i) }
+  }
+  return shown
+}
+
 // Called by the owned-furniture menu: takes one item out of storage and into the hand.
 fn decor_pick(i) {
-  if i >= len(G.furnOwned) { return }
-  DECOR.held = G.furnOwned[i]
-  remove_at(G.furnOwned, i)
+  let shown = decor_stored()
+  if i >= len(shown) { return }
+  DECOR.held = G.furnOwned[shown[i]]
+  remove_at(G.furnOwned, shown[i])
 }
 
 // Moves the cursor one tile, but only onto floor.
@@ -231,12 +242,13 @@ fn decor_use() {
 
 // Lists the furniture that isn't placed yet, to take one in hand.
 fn decor_storage() {
-  if len(G.furnOwned) == 0 {
+  let shown = decor_stored()
+  if len(shown) == 0 {
     message(["BUY FURNITURE AT THE DESK FIRST."])
     return
   }
   let items = []
-  for id in G.furnOwned { push(items, T(FURN[id].name)) }
+  for i in shown { push(items, T(FURN[G.furnOwned[i]].name)) }
   push(items, "NOTHING")
   menu_open("PICK AN ITEM TO PLACE", items, decor_pick)
 }
@@ -301,7 +313,7 @@ fn decor_draw() {
       help = words
     } else {
       help = T("DRAG FURNITURE TO MOVE IT, OR TAP IT TO TURN IT.")
-      if len(G.furnOwned) > 0 { decor_storage_button() }
+      if len(decor_stored()) > 0 { decor_storage_button() }
     }
     touch_back(done)
   }

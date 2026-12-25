@@ -23,11 +23,13 @@ let FLOOR = {
     g: "grass", f: "flower", p: "path", s: "sand", w: "water", T: "grass", b: "grass", r: "grass",
     Z: "grass",
     // The top corners of a roof are see-through beside the slope, so they stand on grass like a tree (OVERLAY).
+    // The repair shop's door (P) is in its brick wall: boarded up, the planks cover it, and once it opens the wall is
+    // drawn behind the door. It is never snowed on.
     l: "grass", n: "grass", L: "roof_left_end_low", N: "roof_right_end_low",
     u: "roof_mid_top", v: "roof_mid_bottom",
     h: "wall_brick", x: "shop_wall", D: "path", t: "floor_tile", W: "wall_wood",
     F: "floor_wood", E: "floor_wood", C: "floor_tile", S: "floor_tile", K: "floor_tile",
-    Q: "floor_tile", B: "floor_wood", Y: "floor_wood", o: "floor_wood", P: "grass", J: "floor_tile",
+    Q: "floor_tile", B: "floor_wood", Y: "floor_wood", o: "floor_wood", P: "wall_brick", J: "floor_tile",
     d: "dirt_dug", k: "cave_floor", c: "cave_wall", m: "cave_floor", e: "cave_floor", a: "cave_floor", X: "cave_floor",
 }
 
@@ -87,18 +89,34 @@ fn bed_top_at(tx, ty) {
 
 // True if a 10x8 box with its top-left at (x, y) overlaps a blocked tile.
 fn blocked_at(x, y) {
+    return box_blocked(x, y, false)
+}
+
+// Like blocked_at, for the player taking a step: solid furniture he already stands in doesn't hold him, so he can
+// always walk out of it (a save from before plants were solid may have him standing in one).
+fn step_blocked(x, y) {
+    return box_blocked(x, y, true)
+}
+
+fn box_blocked(x, y, walking) {
     let x0 = floor(x / TILE)
     let x1 = floor((x + 9) / TILE)
     let y0 = floor((y + 8) / TILE)
     let y1 = floor((y + 15) / TILE)
     for ty in y0..y1 + 1 {
         for tx in x0..x1 + 1 {
-            if has(BLOCKED, tile_at(tx, ty)) { return true }
+            // The frozen pond can be walked on in winter.
+            if has(BLOCKED, tile_at(tx, ty)) && !frozen_at(tx, ty) { return true }
             if bed_top_at(tx, ty) { return true }
-            if furniture_solid(tx, ty) { return true }
+            if furniture_solid(tx, ty) && !(walking && player_on_tile(tx, ty)) { return true }
         }
     }
     return false
+}
+
+// True if the player's feet (the box blocked_at uses) overlap tile (tx, ty) where they stand now.
+fn player_on_tile(tx, ty) {
+    return tx >= floor(G.px / TILE) && tx <= floor((G.px + 9) / TILE) && ty >= floor((G.py + 8) / TILE) && ty <= floor((G.py + 15) / TILE)
 }
 
 // Moves to another map. px and py are pixel positions of the sprite's top-left corner.
@@ -136,6 +154,8 @@ fn check_warp() {
 fn front_tile() {
     let tx = floor((G.px + 8) / TILE) + G.fx
     let ty = floor((G.py + 8) / TILE) + G.fy
+    // The frozen pond is "i": nothing to do there, as only the hole in the ice can be fished.
+    if frozen_at(tx, ty) { return {tx: tx, ty: ty, ch: "i"} }
     return {tx: tx, ty: ty, ch: tile_at(tx, ty)}
 }
 
@@ -228,15 +248,19 @@ fn world_update(dt) {
         G.walkT = 0
     }
 
-    let scale = SPEED * dt
+    let speed = SPEED
     // Keys give whole steps, so a diagonal would be too fast.
-    if abs(dx) == 1 && abs(dy) == 1 { scale = scale * 0.7071 }
-    let nx = G.px + dx * scale
-    if !blocked_at(nx, G.py) { G.px = nx }
-    let ny = G.py + dy * scale
-    if !blocked_at(G.px, ny) { G.py = ny }
+    if abs(dx) == 1 && abs(dy) == 1 { speed = speed * 0.7071 }
+    // How fast he goes, in pixels a second: where he's heading, except on ice, where he slides (season.va).
+    let v = ice_velocity(dx * speed, dy * speed, dt)
+    let ox = G.px
+    let oy = G.py
+    let nx = G.px + v[0] * dt
+    if !step_blocked(nx, G.py) { G.px = nx } else { ice_stop(true) }
+    let ny = G.py + v[1] * dt
+    if !step_blocked(G.px, ny) { G.py = ny } else { ice_stop(false) }
 
-    if dx != 0 || dy != 0 { check_warp() }
+    if G.px != ox || G.py != oy { check_warp() }
     footstep(dt)
 
     let ft = front_tile()
@@ -247,14 +271,19 @@ fn world_update(dt) {
     if sofa_at(ft.tx, ft.ty) != nil { G.prompt = "SIT DOWN" }
     if near_bed() && !has(BED_BLOCKERS, ch) { G.prompt = "SLEEP" }
     if can_dig() && G.prompt == nil { G.prompt = "DIG" }
-    if mars_near() { G.prompt = "FEED MARS" }
+    let vil = villager_near()
+    if vil >= 0 { G.prompt = TF("TALK TO {0}", [T(VILLAGERS[vil].name)]) }
+    if mars_near() {
+      G.prompt = "PET MARS"
+      if len(G.fish) > 0 || MARS.mode == "rub" { G.prompt = "FEED MARS" }
+    }
     if G.prompt == nil { G.prompt = snowball_prompt() }
 }
 
 // Footsteps: the sound depends on the floor under the feet. A step every third of a second while walking.
 let STEP_SOUND = {
     grass: "step_grass", flower: "step_grass", path: "step_path", sand: "step_sand", floor_wood: "step_wood",
-    floor_tile: "step_tile", dirt_dug: "step_dirt", cave_floor: "step_cave",
+    floor_tile: "step_tile", dirt_dug: "step_dirt", cave_floor: "step_cave", path_stone: "step_tile", dirt_dug_snow: "step_dirt", ice: "step_tile",
 }
 
 fn footstep(dt) {
@@ -266,7 +295,10 @@ fn footstep(dt) {
     G.stepT += dt
     if G.stepT < 0.32 { return }
     G.stepT = 0
-    let base = FLOOR[tile_at(floor((G.px + 8) / TILE), floor((G.py + 12) / TILE))]
+    let ftx = floor((G.px + 8) / TILE)
+    let fty = floor((G.py + 12) / TILE)
+    let base = FLOOR[tile_at(ftx, fty)]
+    if base != nil { base = winter_floor(base, ftx, fty) }
     if base != nil && has(STEP_SOUND, base) { sound(STEP_SOUND[base]) }
 }
 
@@ -302,6 +334,11 @@ fn interact() {
     let t = front_tile()
     let ch = t.ch
     let sofa = sofa_at(t.tx, t.ty)
+    let vil = villager_near()
+    if vil >= 0 {
+        villager_talk(vil)
+        return
+    }
     if mars_near() {
         mars_feed()
         return
@@ -375,7 +412,11 @@ fn draw_furniture_ending_at(tx, ty, cx, cy) {
     let f = FURN[G.furn[here]]
     let sprite = f.sprite
     if has(f, "blink") && floor(time_now() * 1.5) % 2 == 1 { sprite = f.blink }
-    if f.h == 1 { draw_sprite(sprite, tx * t - cx, ty * t - cy, false, ZOOM, f.turns) }
+    if f.h == 1 && f.w == 1 && has(JOINED, sprite) {
+      draw_joined(sprite, tx * t - cx, ty * t - cy, furn_neighbours(sprite, tx, ty))
+    } else if f.h == 1 {
+      draw_sprite(sprite, tx * t - cx, ty * t - cy, false, ZOOM, f.turns)
+    }
   }
   // Candles stand on the table or shelf they're on, so they're drawn with that row.
   if has(G.candles, here) {
@@ -401,13 +442,14 @@ fn draw_world() {
   // Floors first, so no floor is ever drawn over a piece standing on it.
   for ty in y0..y1 {
     for tx in x0..x1 {
-      let base = FLOOR[tile_at(tx, ty)]
+      let ch = tile_at(tx, ty)
+      let base = FLOOR[ch]
       if base == nil { continue }
+      if has(DOOR_TILES, ch) { base = door_wall(tx, ty, base) }
+      base = winter_floor(base, tx, ty)
       draw_sprite(base, tx * t - cx, ty * t - cy, false, ZOOM)
       let carpet_key = str(tx) + "," + str(ty)
-      if G.map == "home" && has(G.carpets, carpet_key) {
-        draw_sprite(FURN[G.carpets[carpet_key]].sprite, tx * t - cx, ty * t - cy, false, ZOOM)
-      }
+      if G.map == "home" && has(G.carpets, carpet_key) { draw_carpet(tx, ty, tx * t - cx, ty * t - cy) }
     }
   }
 
@@ -416,6 +458,7 @@ fn draw_world() {
     snow_layer_draw(x0, y0, x1, y1, cx, cy)
     snow_specks_draw(cx, cy)
     snowball_marks_draw(cx, cy)
+    footprints_draw(cx, cy)
   }
 
   // Then row by row, top to bottom. Each row draws its furniture and objects, then its trees,
@@ -424,13 +467,21 @@ fn draw_world() {
     for tx in x0..x1 {
       let ch = tile_at(tx, ty)
       if has(OVERLAY, ch) && ch != "T" {
-        for o in OVERLAY[ch] { draw_sprite(o[0], tx * t - cx + o[1] * ZOOM, ty * t - cy + o[2] * ZOOM, false, ZOOM) }
+        for o in OVERLAY[ch] {
+          if has(JOINED, o[0]) {
+            draw_joined(o[0], tx * t - cx, ty * t - cy, map_neighbours(ch, tx, ty))
+          } else {
+            draw_sprite(o[0], tx * t - cx + o[1] * ZOOM, ty * t - cy + o[2] * ZOOM, false, ZOOM)
+          }
+        }
+        if ch == "b" { draw_bush_snow(tx, ty, tx * t - cx, ty * t - cy) }
       }
       draw_furniture_ending_at(tx, ty, cx, cy)
     }
     for tx in x0..x1 {
       if tile_at(tx, ty) != "T" { continue }
-      for o in OVERLAY["T"] { draw_sprite(o[0], tx * t - cx + o[1] * ZOOM, ty * t - cy + o[2] * ZOOM, false, ZOOM) }
+      let o = OVERLAY["T"][0]
+      draw_tree(tx, ty, tx * t - cx + o[1] * ZOOM, ty * t - cy + o[2] * ZOOM)
     }
     // Whoever stands on this row is drawn now: trees further down cover them, and they cover
     // anything further up.
@@ -440,9 +491,99 @@ fn draw_world() {
   if G.map == "shop" { draw_shop_queue(cx, cy) }
 }
 
+// Doors stand in a wall, so the wall beside them is drawn behind them: the door sprite is only the door and its frame.
+let DOOR_TILES = {D: true, E: true, X: true}
+let WALL_FLOORS = {wall_brick: true, shop_wall: true, wall_wood: true, cave_wall: true}
+
+// The wall a door at (tx, ty) stands in, from the tile to its left or right, or `base` if neither is a wall.
+fn door_wall(tx, ty, base) {
+  let left = FLOOR[tile_at(tx - 1, ty)]
+  if left != nil && has(WALL_FLOORS, left) { return left }
+  let right = FLOOR[tile_at(tx + 1, ty)]
+  if right != nil && has(WALL_FLOORS, right) { return right }
+  return base
+}
+
+// Pieces that join into one when they stand next to each other: a row of counters is one long counter, with the
+// outline only round the outside (the sprites are drawn by tools/outline-sprites.py).
+let JOINED = {counter: true, table: true, shelf: true, supplier: true}
+
+// Which of the 8 tiles around (tx, ty) hold the same piece as map tile `ch`, as [up, right, down, left, up-right,
+// down-right, down-left, up-left]. Tiles join by the piece under them, so the cave's long table joins up although
+// each of its tiles carries something else.
+fn map_neighbours(ch, tx, ty) {
+  let name = OVERLAY[ch][0][0]
+  return [map_same(name, tx, ty - 1), map_same(name, tx + 1, ty), map_same(name, tx, ty + 1), map_same(name, tx - 1, ty),
+          map_same(name, tx + 1, ty - 1), map_same(name, tx + 1, ty + 1), map_same(name, tx - 1, ty + 1),
+          map_same(name, tx - 1, ty - 1)]
+}
+
+fn map_same(name, tx, ty) {
+  let ch = tile_at(tx, ty)
+  return has(OVERLAY, ch) && OVERLAY[ch][0][0] == name
+}
+
+// The same for a piece of furniture in the house: which tiles around hold the same one-tile piece.
+fn furn_neighbours(sprite, tx, ty) {
+  return [furn_same(sprite, tx, ty - 1), furn_same(sprite, tx + 1, ty), furn_same(sprite, tx, ty + 1),
+          furn_same(sprite, tx - 1, ty), furn_same(sprite, tx + 1, ty - 1), furn_same(sprite, tx + 1, ty + 1),
+          furn_same(sprite, tx - 1, ty + 1), furn_same(sprite, tx - 1, ty - 1)]
+}
+
+fn furn_same(sprite, tx, ty) {
+  let key = decor_key(tx, ty)
+  if !has(G.furn, key) { return false }
+  let f = FURN[G.furn[key]]
+  return f.sprite == sprite && f.w == 1 && f.h == 1
+}
+
+// Draws a joining piece at (x, y) on screen, given its neighbours (map_neighbours). Where an L of them turns, one
+// outline pixel closes the outline's inside corner.
+fn draw_joined(name, x, y, n) {
+  let mask = 0
+  if n[0] { mask += 1 }
+  if n[1] { mask += 2 }
+  if n[2] { mask += 4 }
+  if n[3] { mask += 8 }
+  let sprite = name
+  if mask > 0 { sprite = name + "_" + str(mask) }
+  draw_sprite(sprite, x, y, false, ZOOM)
+  let z = ZOOM
+  let ink = rgb(40, 36, 48)
+  let far = (TILE - 1) * z
+  if n[0] && n[1] && !n[4] { fill_rect(x + far, y, z, z, ink) }
+  if n[2] && n[1] && !n[5] { fill_rect(x + far, y + far, z, z, ink) }
+  if n[2] && n[3] && !n[6] { fill_rect(x, y + far, z, z, ink) }
+  if n[0] && n[3] && !n[7] { fill_rect(x, y, z, z, ink) }
+}
+
+// A carpet on tile (tx, ty) of the house, at (x, y) on screen. Carpets next to each other join into one: each keeps
+// its gold border only on the sides with no carpet beside it (the tiles are drawn by tools/carpet-sprites.py). Where
+// an L of carpets turns, a single gold pixel closes the border's inside corner.
+fn draw_carpet(tx, ty, x, y) {
+  let up = has(G.carpets, decor_key(tx, ty - 1))
+  let right = has(G.carpets, decor_key(tx + 1, ty))
+  let down = has(G.carpets, decor_key(tx, ty + 1))
+  let left = has(G.carpets, decor_key(tx - 1, ty))
+  let mask = 0
+  if up { mask += 1 }
+  if right { mask += 2 }
+  if down { mask += 4 }
+  if left { mask += 8 }
+  draw_sprite("carpet_" + str(mask), x, y, false, ZOOM)
+  let z = ZOOM
+  let gold = rgb(214, 170, 70)
+  let far = (TILE - 1) * z
+  if up && right && !has(G.carpets, decor_key(tx + 1, ty - 1)) { fill_rect(x + far, y, z, z, gold) }
+  if down && right && !has(G.carpets, decor_key(tx + 1, ty + 1)) { fill_rect(x + far, y + far, z, z, gold) }
+  if down && left && !has(G.carpets, decor_key(tx - 1, ty + 1)) { fill_rect(x, y + far, z, z, gold) }
+  if up && left && !has(G.carpets, decor_key(tx - 1, ty - 1)) { fill_rect(x, y, z, z, gold) }
+}
+
 // The player and Mars, when they stand on row `ty`. They are drawn in the row order of the map,
 // so a tree in front of them covers them and they cover the trees behind.
 fn draw_actors_on_row(ty, cx, cy) {
+  villagers_draw_row(ty, cx, cy)
   if floor((G.py + 14) / TILE) == ty { draw_player(cx, cy) }
   if mars_here() && floor(MARS.y / TILE) == ty { mars_draw(cx, cy) }
 }
@@ -471,6 +612,8 @@ fn draw_shop_queue(cx, cy) {
     let sx = 8 * t - cx
     let sy = (3 + i * 2) * t - cy
     draw_sprite(c.sprite, sx, sy, false, ZOOM)
+    // A dark shadow one pixel down and right keeps the white name readable on the light floor.
+    draw_text(T(c.name), sx - 5 * ZOOM, sy - 7 * ZOOM, rgb(30, 30, 40), ZOOM)
     draw_text(T(c.name), sx - 6 * ZOOM, sy - 8 * ZOOM, rgb(255, 255, 255), ZOOM)
   }
 }
@@ -483,9 +626,15 @@ fn draw_night_overlay() {
   fill_rect(0, 0, SCREEN_W, view_h(), rgba(0, 0, 40, amount * 150))
 }
 
+// What E does here, at the bottom of the view. It sits on a dark plate, so it can be read over anything behind it:
+// snow, a row of trees, the pond.
 fn draw_prompt() {
   if G.prompt == nil { return }
+  let z = ZOOM
   let text = "{E}: " + T(G.prompt)
-  let w = text_width(text, ZOOM)
-  draw_text(text, (SCREEN_W - w) / 2, view_h() - 14 * ZOOM, rgb(255, 240, 180), ZOOM)
+  let w = text_width(text, z)
+  let x = (SCREEN_W - w) / 2
+  let y = view_h() - 14 * z
+  fill_rect(x - 5 * z, y - 3 * z, w + 10 * z, 14 * z, rgba(20, 24, 36, 220))
+  draw_text(text, x, y, rgb(255, 240, 180), z)
 }

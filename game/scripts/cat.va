@@ -2,6 +2,10 @@
 // about on his own and can walk through a door, so he goes in and out of buildings himself.
 // He rests and sleeps, on the cat bed in the house when there is one. He meows now and then, and
 // you can feed him a fish you caught. In the shop he sometimes rubs against a waiting customer.
+//
+// He learns to trust the player (G.marsBond, up to MARS_BOND_MAX): petting him raises it once a day, and so does each
+// fish the player feeds him. A cat toy at home raises it every day too, and he goes to play with it. Trusting the
+// player more, he rolls over when petted, brings a fish some mornings, and at full trust he brings luck when fishing.
 
 let MARS = {}
 let MARS_SPEED = 22
@@ -16,6 +20,13 @@ let MARS_MEOWS = [
     {text: "MRAAAOOWWWWWW", weight: 5},
 ]
 
+// Trust: its top, and the trust he needs to bring fish in the morning (and how often) and to bring luck when fishing.
+let MARS_BOND_MAX = 10
+let MARS_ROLL_BOND = 3
+let MARS_GIFT_BOND = 5
+let MARS_GIFT_CHANCE = 0.4
+let MARS_LUCKY_BOND = 8
+
 // Maps Mars can walk to. The shop only has him while people are waiting there.
 let MARS_MAPS = ["valley", "home", "shop"]
 
@@ -29,7 +40,7 @@ fn mars_new(map, x, y) {
     return {
         map: map, x: x, y: y, tx: x, ty: y,
         mode: "rest", timer: 1, dir: 1, animT: 0, onBed: false, afterBed: false,
-        warpTo: nil, say: "", sayT: 0, meowT: 4 + random() * 6, trustT: 20 + random() * 30, walkT: 0,
+        warpTo: nil, say: "", sayT: 0, toPlay: false, meowT: 4 + random() * 6, trustT: 20 + random() * 30, walkT: 0,
         path: [], greeting: false, timeHere: 0,
         customer: nil,
     }
@@ -152,6 +163,7 @@ fn mars_go(st, x, y) {
     let route = mars_route(st.map, floor(st.x / TILE), floor(st.y / TILE), floor(x / TILE), floor(y / TILE))
     if route == nil {
         // No way there: stay put for a moment and choose again.
+        st.toPlay = false
         st.warpTo = nil
         st.greeting = false
         st.mode = "rest"
@@ -167,6 +179,10 @@ fn mars_go(st, x, y) {
 fn mars_arrive(st) {
     if st.warpTo != nil {
         mars_through(st)
+    } else if st.toPlay {
+        st.toPlay = false
+        st.mode = "play"
+        st.timer = 3 + random() * 3
     } else if st.greeting == true {
         st.greeting = false
         st.mode = "rub"
@@ -198,6 +214,15 @@ fn mars_choose(st) {
             mars_go(st, num(p[0]) * TILE + TILE / 2, num(p[1]) * TILE + TILE / 2)
             return
         }
+    }
+    // At home, he goes to play with the toy now and then.
+    let toy = nil
+    if st.map == "home" { toy = mars_toy() }
+    if toy != nil && r >= 0.55 && r < 0.75 {
+        st.afterBed = false
+        st.toPlay = true
+        mars_go(st, toy.x, toy.y)
+        return
     }
     let bed = nil
     if st.map == "home" { bed = mars_bed() }
@@ -329,6 +354,7 @@ fn mars_update(dt) {
         if st.walkT > 20 {
             st.warpTo = nil
             st.greeting = false
+            st.toPlay = false
             st.mode = "rest"
             st.timer = 1
         } else if len(st.path) == 0 {
@@ -363,6 +389,15 @@ fn mars_update(dt) {
             st.timer = 1
             st.onBed = false
         }
+    } else if st.mode == "play" {
+        // Batting the toy about: he turns from side to side.
+        st.timer -= dt
+        st.dir = 1
+        if floor(st.animT * 3) % 2 == 1 { st.dir = -1 }
+        if st.timer <= 0 {
+            st.mode = "rest"
+            st.timer = 1
+        }
     } else if st.mode == "eat" {
         st.timer -= dt
         if st.timer <= 0 {
@@ -389,13 +424,80 @@ fn mars_near() {
     return dx * dx + dy * dy <= 26 * 26
 }
 
-// E next to Mars: a customer rubbing against him is asked to feed him; otherwise the player feeds him.
+// E next to Mars: a customer rubbing against him is asked to feed him. Otherwise the player pets him, or chooses
+// between petting him and feeding him a fish when there is one in the bag.
 fn mars_feed() {
     if MARS.mode == "rub" && MARS.customer != nil {
         ask_customer_menu()
         return
     }
-    mars_feed_self()
+    if len(G.fish) == 0 {
+        mars_pet()
+        return
+    }
+    menu_open("MARS", ["FEED A FISH", "PET MARS", "CANCEL"], mars_feed_pick)
+}
+
+fn mars_feed_pick(i) {
+    if i == 0 { mars_feed_self() }
+    if i == 1 { mars_pet() }
+}
+
+// Raises Mars's trust by n, up to its top.
+fn mars_bond_add(n) {
+    G.marsBond = min(MARS_BOND_MAX, G.marsBond + n)
+}
+
+// True when Mars trusts the player enough to bring luck when fishing (fishing.va).
+fn mars_lucky() {
+    return G.marsBond >= MARS_LUCKY_BOND
+}
+
+// Petting Mars. The first time each day raises his trust. What he does shows how much he trusts the player.
+fn mars_pet() {
+    if G.marsPet != G.day {
+        G.marsPet = G.day
+        mars_bond_add(1)
+    }
+    MARS.customer = nil
+    MARS.mode = "eat"
+    MARS.timer = 1.5
+    MARS.onBed = false
+    MARS.warpTo = nil
+    MARS.say = "MRRP"
+    MARS.sayT = 1.5
+    sound("chomp")
+    if mars_lucky() {
+        message(["MARS HEADBUTTS YOUR HAND. FISHING FEELS LUCKY."])
+    } else if G.marsBond >= MARS_ROLL_BOND {
+        message(["MARS ROLLS OVER FOR YOU."])
+    } else {
+        message(["MARS PURRS."])
+    }
+}
+
+// In the morning, a cat who trusts the player sometimes brings a fish. Returns the line saying so, or "".
+fn mars_morning_gift() {
+    if G.marsBond < MARS_GIFT_BOND || random() >= MARS_GIFT_CHANCE { return "" }
+    let id = pick_fish()
+    push(G.fish, id)
+    return TF("MARS BROUGHT YOU A {0} THIS MORNING.", [T(FISH[id].name)])
+}
+
+// The cat toy at home, as a pixel centre, or nil if none is placed.
+fn mars_toy() {
+    for key in keys(G.furn) {
+        if G.furn[key] == "toy" {
+            let p = split(key, ",")
+            return {x: num(p[0]) * TILE + TILE / 2, y: num(p[1]) * TILE + TILE / 2}
+        }
+    }
+    return nil
+}
+
+// At the end of each day, a toy at home raises his trust.
+fn mars_toy_day() {
+    if mars_toy() != nil { mars_bond_add(1) }
 }
 
 // The player feeds Mars one of the fish in the bag.
@@ -443,7 +545,10 @@ fn mars_eat(lines, counts) {
     MARS.warpTo = nil
     MARS.say = "MRAAAOOWWWWWW"
     MARS.sayT = 2.5
-    if counts { G.marsFed += 1 }
+    if counts {
+        G.marsFed += 1
+        mars_bond_add(1)
+    }
     if counts && G.marsFed >= MARS_OVERFED {
         G.marsFed = 0
         G.marsFat = DAY_LEN
@@ -476,7 +581,7 @@ fn mars_draw(cx, cy) {
     if sleeping {
         name = "mars_sleep"
         h = 9
-    } else if st.mode == "rub" {
+    } else if st.mode == "rub" || (st.mode == "play" && floor(st.animT * 6) % 2 == 1) {
         name = "mars_rub"
     } else if st.mode == "walk" {
         // Walking: the two legs swap every fifth of a second.

@@ -1,0 +1,86 @@
+// Part prices change from day to day. Each kind of part (CPUs, GPUs, RAM...) has a price level that drifts a little
+// every morning, between 75% and 135% of the usual price, and now and then one kind is on sale or short for the day.
+// The supplier sells at today's price. A finished PC is still worth what its parts usually cost, so parts bought
+// cheap are worth more in a PC, and stocking up on a sale pays off.
+
+// level: each kind's price level (1 is the usual price). deal: a kind on sale or short today ("" for none), and how
+// much its price is multiplied by on top of its level.
+let MARKET = {level: {cpu: 1, gpu: 1, ram: 1, board: 1, psu: 1, case: 1}, deal: "", dealX: 1}
+
+// How far a price level can drift in a day, how strongly it is pulled back towards the usual price, and its limits.
+let MARKET_DRIFT = 0.08
+let MARKET_PULL = 0.3
+let MARKET_LOW = 0.75
+let MARKET_HIGH = 1.35
+// The chance of a sale or a shortage in the morning, and how big they are.
+let MARKET_DEAL_CHANCE = 0.3
+let MARKET_SALE = 0.7
+let MARKET_SHORT = 1.3
+
+// Back to the usual prices, for a new game or a save from before prices changed.
+fn market_reset() {
+  MARKET.level = {cpu: 1, gpu: 1, ram: 1, board: 1, psu: 1, case: 1}
+  MARKET.deal = ""
+  MARKET.dealX = 1
+}
+
+// Today's price of part `id`, in whole dollars.
+fn part_price(id) {
+  let p = PARTS[id]
+  let x = MARKET.level[p.kind]
+  if MARKET.deal == p.kind { x = x * MARKET.dealX }
+  return max(1, floor(p.cost * x + 0.5))
+}
+
+// How today's price of part `id` differs from its usual price, as "-20%" or "+15%", or "" when it's about the same.
+fn price_change(id) {
+  let pct = floor((part_price(id) / PARTS[id].cost - 1) * 100 + 0.5)
+  if abs(pct) < 3 { return "" }
+  if pct > 0 { return "+" + str(pct) + "%" }
+  return str(pct) + "%"
+}
+
+// A new morning: every level drifts, and maybe one kind is on sale or short. Returns the line telling the player about
+// a sale or shortage, or "" when there is none.
+fn market_new_day() {
+  for kind in SLOTS {
+    let lv = MARKET.level[kind]
+    lv += (random() * 2 - 1) * MARKET_DRIFT + (1 - lv) * MARKET_PULL
+    MARKET.level[kind] = clamp(lv, MARKET_LOW, MARKET_HIGH)
+  }
+  MARKET.deal = ""
+  MARKET.dealX = 1
+  if random() >= MARKET_DEAL_CHANCE { return "" }
+  let kind = SLOTS[random_int(0, len(SLOTS) - 1)]
+  MARKET.deal = kind
+  if random() < 0.5 {
+    MARKET.dealX = MARKET_SALE
+    return TF("TODAY: {0} PARTS ARE {1}% OFF.", [T(SLOT_LABEL[kind]), floor((1 - MARKET_SALE) * 100 + 0.5)])
+  }
+  MARKET.dealX = MARKET_SHORT
+  return TF("TODAY: {0} PARTS COST {1}% MORE.", [T(SLOT_LABEL[kind]), floor((MARKET_SHORT - 1) * 100 + 0.5)])
+}
+
+// "cpu:1.02,gpu:0.9,...|deal:x" for the save file.
+fn market_text() {
+  let parts = []
+  for kind in SLOTS { push(parts, kind + ":" + str(MARKET.level[kind])) }
+  return join(parts, ",") + "|" + MARKET.deal + ":" + str(MARKET.dealX)
+}
+
+// Reads market_text back. Anything it doesn't understand stays at the usual price.
+fn market_restore(text) {
+  market_reset()
+  let halves = split(text, "|")
+  for item in split(halves[0], ",") {
+    let p = split(item, ":")
+    if len(p) == 2 && has(MARKET.level, p[0]) { MARKET.level[p[0]] = clamp(num_or(p[1], 1), MARKET_LOW, MARKET_HIGH) }
+  }
+  if len(halves) == 2 {
+    let d = split(halves[1], ":")
+    if len(d) == 2 && has(MARKET.level, d[0]) {
+      MARKET.deal = d[0]
+      MARKET.dealX = clamp(num_or(d[1], 1), MARKET_SALE, MARKET_SHORT)
+    }
+  }
+}
