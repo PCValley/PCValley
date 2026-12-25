@@ -45,16 +45,22 @@ def tree_img(lit):
     return im
 tree_img(0).save(out + '/xmas_tree.png')
 tree_img(1).save(out + '/xmas_tree_lit.png')
-hat = [
-"W.....",
-".RR...",
-".RRRR.",
-"WWWWWW",
+# Mars's Santa hat, from the side as he faces right: its top flops back over his head and hangs down behind it, ending
+# in a white pompom, on a white brim. season.va places it on each of his sprites (SANTA_HAT) and mirrors it when he
+# faces left. Drawn in John's hat's colours, which are defined further down, so they're spelled out here.
+cat_hat = [
+    ".....OOO..",
+    "....ORRRO.",
+    "..OODRRRRO",
+    ".OWODRRRRO",
+    ".OWWOWWWWO",
+    "..OOOWWGGO",
+    "....OOOOO.",
 ]
-im = Image.new('RGBA', (6, 4), _)
-for y, row in enumerate(hat):
+im = Image.new('RGBA', (10, 7), _)
+for y, row in enumerate(cat_hat):
     for x, c in enumerate(row):
-        im.putpixel((x, y), {'.': _, 'W': W, 'R': R}[c])
+        im.putpixel((x, y), {'.': _, 'O': O, 'R': R, 'D': (170, 40, 45, 255), 'W': W, 'G': (205, 200, 195, 255)}[c])
 im.save(out + '/santa_hat.png')
 
 # Snow lying on the ground, as a layer that joins up across tiles. Each sprite is one tile for a set of snowy
@@ -167,22 +173,27 @@ for size, (hw, hh) in enumerate([(9, 5), (12, 7), (15, 9)], start=1):
     im.save(out + '/snow_hill_%d.png' % size)
 
 
-# John's Santa hat, seen from the front: a red cone leaning to his left with the pompom hanging there, on a white brim
-# that covers the top of his hair. Drawn 5 pixels above the top of his sprite.
+# John's Santa hat, seen from the front: a red hat whose top flops over to his left and hangs down beside his head,
+# ending in a white pompom, on a white brim over the top of his hair. Drawn 1 pixel right of and 7 pixels above the
+# top left of his sprite.
+HAT_DARK = (170, 40, 45, 255)
+FUR_SHADE = (205, 200, 195, 255)
 john_hat = [
-    ".......OOOO...",
-    "......ORRRRO..",
-    ".....ORRRRROO.",
-    "....ORRRRRROWO",
-    "...ORRRRRRROWO",
-    "..OWWWWWWWWWWO",
-    "..OWWWWWWWWWWO",
-    "...OOOOOOOOOO.",
+    "....OOOOO........",
+    "...ORRRRROOO.....",
+    "..ORRRRRRRRROO...",
+    "..ORRRRRRRRRDDO..",
+    ".ORRRRRRRRRDOODO.",
+    ".ORRRRRRRRDO.ODO.",
+    "OWWWWWWWWWWWO.OWO",
+    "OWWWWWWWWWGGO.OWWO",
+    ".OOOOOOOOOOO.OWWGO",
+    "..............OOO.",
 ]
-im = Image.new('RGBA', (14, 8), _)
+im = Image.new('RGBA', (max(len(r) for r in john_hat), len(john_hat)), _)
 for y, row in enumerate(john_hat):
     for x, c in enumerate(row):
-        im.putpixel((x, y), {'.': _, 'O': O, 'R': R, 'W': W}[c])
+        im.putpixel((x, y), {'.': _, 'O': O, 'R': R, 'D': HAT_DARK, 'W': W, 'G': FUR_SHADE}[c])
 im.save(out + '/santa_hat_front.png')
 
 # Where a snowball lands. In snow it leaves a dent: a small hollow with its rim lit on one side and shadowed on the

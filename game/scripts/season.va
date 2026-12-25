@@ -168,12 +168,12 @@ fn draw_world_snow() {
 
 // Where the Santa hat sits on each of Mars's sprites, in sprite pixels from its top left corner, facing right.
 let SANTA_HAT = {
-  mars_idle: [9, -3],
-  mars_walk1: [9, -2],
-  mars_walk2: [9, -2],
-  mars_rub: [9, -2],
-  mars_fat: [5, -2],
-  mars_sleep: [10, -1],
+  mars_idle: [5, -4],
+  mars_walk1: [5, -3],
+  mars_walk2: [5, -3],
+  mars_rub: [5, -3],
+  mars_fat: [2, -3],
+  mars_sleep: [6, -2],
 }
 
 // Draws the Santa hat on Mars, in the season. (sx, sy) is where his sprite was drawn.

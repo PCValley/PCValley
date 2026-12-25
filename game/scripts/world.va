@@ -451,8 +451,8 @@ fn draw_player(cx, cy) {
   // Sitting drops the body a few pixels, so it looks seated in the sofa.
   if G.sitting { bob = 4 }
   draw_sprite("player", px, py + bob * ZOOM, false, ZOOM)
-  // At Christmas he wears a Santa hat, its brim over the top of his hair.
-  if xmas_on() { draw_sprite("santa_hat_front", px, py + bob * ZOOM - 5 * ZOOM, false, ZOOM) }
+  // At Christmas he wears a Santa hat, its brim over the top of his hair and its tip hanging down beside his head.
+  if xmas_on() { draw_sprite("santa_hat_front", px + ZOOM, py + bob * ZOOM - 7 * ZOOM, false, ZOOM) }
 }
 
 
