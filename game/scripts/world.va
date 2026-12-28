@@ -534,6 +534,7 @@ fn draw_world() {
   }
 
   if G.map == "shop" { draw_shop_queue(cx, cy) }
+  villagers_bubbles_draw(cx, cy)
 }
 
 // Doors stand in a wall, so the wall beside them is drawn behind them: the door sprite is only the door and its frame.

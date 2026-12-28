@@ -43,8 +43,8 @@ screen, and the trees lose their leaves. Flakes land where they fall, and the sn
 deepen until the valley is white, with snow on the branches and the bushes. The road is laid with stones that stay
 clear, and the pond freezes over, so you can walk out on it to the one hole in its middle and fish there, for pike and
 arctic char that only bite in winter. Standing in it, press `E` to make a
-snowball and `E` again to throw it. It leaves a mark where it lands (and Mars doesn't like being hit). After winter
-the snow melts.
+snowball and `E` again to throw it. It leaves a mark where it lands. Throw it at the villagers walking about and
+they'll let you know what they think (and Mars doesn't like being hit either). After winter the snow melts.
 
 At Christmas, from 20 December to 6 January, John and Mars wear Santa hats, and each save gets a Christmas tree to
 put up at home. After Christmas the tree is packed away until the next one. To see another day, start the game with

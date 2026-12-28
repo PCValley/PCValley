@@ -4,23 +4,23 @@
 // tip when you sell them a PC, more the better friends you are.
 
 // name: shown and translated like other text. home: the tile they stay near. lines: what they say, one more each new
-// day you talk. story: what they say when you sell them a PC.
+// day you talk. story: what they say when you sell them a PC. hit: what they say when a snowball hits them.
 let VILLAGERS = [
   {name: "ELSA", sprite: "villager_elsa", home: [14, 16], lines: [
     "THE POND FREEZES IN WINTER. THE BEST FISH WAIT UNDER THE ICE.",
     "I SAW MARS STEAL A SAUSAGE TODAY. I DIDN'T SEE ANYTHING.",
     "PART PRICES CHANGE EVERY DAY. BUY WHEN THEY'RE LOW.",
-  ], story: "NOW I CAN LOOK UP FISH WHILE I FISH."},
+  ], story: "NOW I CAN LOOK UP FISH WHILE I FISH.", hit: "HEY! THAT'S COLD!"},
   {name: "OSKAR", sprite: "villager_oskar", home: [11, 7], lines: [
     "WHEN A PC WON'T START, IT'S USUALLY THE POWER SUPPLY. USUALLY.",
     "BACK IN MY DAY, A COMPUTER FILLED A WHOLE ROOM.",
     "CHECK THE LIKELY PARTS FIRST. IT SAVES TIME AND MONEY.",
-  ], story: "IT'S FASTER THAN MY OLD ONE. MUCH SMALLER, TOO."},
+  ], story: "IT'S FASTER THAN MY OLD ONE. MUCH SMALLER, TOO.", hit: "OI! AT MY AGE?"},
   {name: "NINA", sprite: "villager_nina", home: [34, 9], lines: [
     "CAN YOU MAKE MY PC GO FASTER? MAYBE WITH MORE RGB?",
     "MARS LIKES IT WHEN YOU PET HIM. CATS KNOW WHO'S NICE.",
     "I'M SAVING UP FOR A GAMING PC. ONE DAY!",
-  ], story: "I SAVED UP FOR THIS ONE. THANK YOU!"},
+  ], story: "I SAVED UP FOR THIS ONE. THANK YOU!", hit: "EEK! NO FAIR!"},
 ]
 
 let VILLAGER_SPEED = 26
@@ -34,14 +34,23 @@ let VILLAGER_VISIT_CHANCE = 0.25
 let VILLAGER_TIP = 5
 let VILLAGER_TIP_MAX = 50
 
-// Where each villager is now: {x, y} (their feet, in valley pixels), path, timer, dir, animT, walking.
+// Hit by a snowball, a villager shivers for this long, says so for this long, and the snow on them takes this long to
+// melt off, in seconds. They stand still a moment before they walk on.
+let VILLAGER_SHIVER = 0.4
+let VILLAGER_SAY = 2.2
+let VILLAGER_SNOW = 4
+let VILLAGER_HIT_STOP = 3
+
+// Where each villager is now: {x, y} (their feet, in valley pixels), path, timer, dir, animT, walking. After a
+// snowball: sayT (how long their line stays up), shiverT, and snowT with snowX, snowY (where the snow sticks to them, in
+// pixels from their feet).
 let VIL = []
 
 fn villagers_reset() {
   VIL = []
   for v in VILLAGERS {
     push(VIL, {x: v.home[0] * TILE + TILE / 2, y: v.home[1] * TILE + TILE / 2, path: [], timer: random() * 3, dir: 1,
-               animT: 0, walking: false})
+               animT: 0, walking: false, sayT: 0, shiverT: 0, snowT: 0, snowX: 0, snowY: 0})
   }
 }
 
@@ -59,6 +68,9 @@ fn villagers_update(dt) {
   for i in 0..len(VIL) {
     let st = VIL[i]
     st.animT += dt
+    st.sayT = max(0, st.sayT - dt)
+    st.shiverT = max(0, st.shiverT - dt)
+    st.snowT = max(0, st.snowT - dt)
     if st.walking {
       if len(st.path) == 0 {
         st.walking = false
@@ -114,6 +126,40 @@ fn villager_near() {
     if dx * dx + dy * dy <= VILLAGER_TALK * VILLAGER_TALK { return i }
   }
   return -1
+}
+
+// The villager out in the valley whose body is at (x, y), in valley pixels, as their place in VILLAGERS, or -1. A
+// snowball flies at about the middle of the thrower's body, so it's checked against the middle of theirs.
+fn villager_at(x, y) {
+  if G.map != "valley" { return -1 }
+  for i in 0..len(VIL) {
+    if !villager_out(i) { continue }
+    if abs(x - VIL[i].x) <= 6 && abs(y - (VIL[i].y - 6)) <= 7 { return i }
+  }
+  return -1
+}
+
+// A snowball going (vx, vy) hits villager i: they stop and shiver, turn to the player and say so, and the snow sticks to
+// them where it hit, on the side it came from, until it melts off. Being friends doesn't change.
+fn villager_hit(i, vx, vy) {
+  let st = VIL[i]
+  st.walking = false
+  st.path = []
+  st.timer = VILLAGER_HIT_STOP
+  if G.px + 8 < st.x { st.dir = -1 } else { st.dir = 1 }
+  st.sayT = VILLAGER_SAY
+  st.shiverT = VILLAGER_SHIVER
+  st.snowT = VILLAGER_SNOW
+  // From the side: on the arm facing the thrower. From above: on the head. From below: on the legs.
+  st.snowX = 0
+  st.snowY = -8
+  if abs(vx) > abs(vy) {
+    st.snowX = -sign(vx) * 4
+  } else if vy > 0 {
+    st.snowY = -12
+  } else {
+    st.snowY = -4
+  }
 }
 
 // How good friends the player is with a villager: the number of days they've talked.
@@ -183,8 +229,47 @@ fn villagers_draw_row(ty, cx, cy) {
     let sx = (st.x - 8) * z - cx
     let sy = (st.y - 14) * z - cy
     draw_sprite("player_shadow", sx, sy + 12 * z, false, z)
-    draw_sprite(VILLAGERS[i].sprite, sx, sy + bob * z, st.dir < 0, z)
-    if xmas_on() { draw_sprite("santa_hat_front", sx + z, sy + bob * z - 7 * z, false, z) }
+    // A shiver from side to side, a pixel each way, just after a snowball hits.
+    let shake = 0
+    if st.shiverT > 0 {
+      shake = z
+      if floor(st.shiverT * 30) % 2 == 1 { shake = -z }
+    }
+    draw_sprite(VILLAGERS[i].sprite, sx + shake, sy + bob * z, st.dir < 0, z)
+    if xmas_on() { draw_sprite("santa_hat_front", sx + shake + z, sy + bob * z - 7 * z, false, z) }
+    if st.snowT > 0 { villager_snow_draw(st, st.x * z - cx + shake, st.y * z - cy + bob * z) }
+  }
+}
+
+// The snow stuck to a villager, whose feet are at (fx, fy) on screen: a lump with a few bits around it, which fades
+// away over its last second.
+fn villager_snow_draw(st, fx, fy) {
+  let z = ZOOM
+  let a = clamp(st.snowT, 0, 1) * 255
+  let x = fx + (st.snowX - 1) * z
+  let y = fy + st.snowY * z
+  fill_rect(x, y, 3 * z, 2 * z, rgba(246, 249, 255, a))
+  fill_rect(x + z, y - z, z, z, rgba(246, 249, 255, a))
+  fill_rect(x + 2 * z, y + z, z, z, rgba(200, 210, 230, a))
+  fill_rect(x - z, y + 2 * z, z, z, rgba(246, 249, 255, a))
+  fill_rect(x + 3 * z, y - z, z, z, rgba(246, 249, 255, a))
+}
+
+// What villagers hit by a snowball say, over everything else in the valley, so trees in front of them don't hide it.
+// The bubble is kept on the screen.
+fn villagers_bubbles_draw(cx, cy) {
+  if G.map != "valley" { return }
+  let z = ZOOM
+  for i in 0..len(VIL) {
+    let st = VIL[i]
+    if st.sayT <= 0 || !villager_out(i) { continue }
+    let text = T(VILLAGERS[i].hit)
+    let w = text_width(text, z) + 8 * z
+    let bx = clamp(st.x * z - cx - w / 2, 2 * z, SCREEN_W - w - 2 * z)
+    let by = (st.y - 14) * z - cy - 15 * z
+    if xmas_on() { by -= 4 * z }
+    fill_rect(bx, by, w, 14 * z, rgb(245, 245, 235))
+    draw_text(text, bx + 4 * z, by + 2 * z, rgb(40, 30, 25), z)
   }
 }
 

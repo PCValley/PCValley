@@ -546,7 +546,7 @@ fn snowball_prompt() {
   return nil
 }
 
-// E with nothing else to do: makes a snowball, or throws the one in hand.
+// E with nothing else to do: makes a snowball, or throws the one in hand. It can hit Mars and the villagers.
 fn snowball_use() {
   let what = snowball_prompt()
   if what == "MAKE A SNOWBALL" {
@@ -706,9 +706,13 @@ fn snowball_update(dt) {
     let tx = floor(b.x / TILE)
     let ty = floor(b.y / TILE)
     let hit_mars = mars_here() && (b.x - MARS.x) * (b.x - MARS.x) + (b.y - 4 - MARS.y) * (b.y - 4 - MARS.y) <= 9 * 9
+    let hit_villager = villager_at(b.x, b.y)
     if hit_mars {
       snowball_burst(b.x, b.y)
       mars_hit(b.vx, b.vy)
+    } else if hit_villager >= 0 {
+      snowball_burst(b.x, b.y)
+      villager_hit(hit_villager, b.vx, b.vy)
     } else if has(BLOCKED, tile_at(tx, ty)) && tile_at(tx, ty) != "w" {
       snowball_burst(b.x - b.vx * dt, b.y - b.vy * dt)
       // A wall or roof keeps a splat where it was hit, as high up as the ball was in its arc. A tree or a rock drops
