@@ -220,6 +220,7 @@ fn load_file(name) {
   snow_marks_clear()
   home_apply_level()
   shop_apply_level()
+  xmas_tree_fit()
   if G.jailDays > 0 { G.scene = "jail" }
   // The player starts on the dirt square, if the save has one, so it doesn't drop them straight into the cave.
   G.onSecret = true

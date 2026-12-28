@@ -1,25 +1,51 @@
-// Fishing mini-game, started by facing the pond and pressing E.
-// A marker sweeps back and forth; press E while it is inside the green zone to catch a fish.
+// Fishing, started by facing the pond and pressing E. It goes in steps (FISHING.step):
+//   ready  Hold E to charge the cast, and let go to cast. The power goes up and down while E is held, and a stronger
+//          cast lands farther out, where a fish bites sooner.
+//   wait   The float sits on the water until a fish bites. It twitches now and then, but that is only a nibble:
+//          pressing E now reels in an empty line.
+//   bite   The float goes under: press E within FISHING_BITE_TIME to hook the fish, or it gets away.
+//   reel   The fish fights. Holding E lifts the green bar and letting go lets it sink; while the fish is inside it, the
+//          catch meter fills, and while it is outside, the meter drains. Full, the fish is caught; empty, it gets
+//          away. The harder the fish fights (FISH .fight), the farther and more often it darts.
 // In winter the pond is frozen and fished through its hole: ice fishing, where two winter fish bite as well (FISH
-// entries marked winter). When Mars trusts the player fully, he brings luck: the green zone is wider.
+// entries marked winter). When Mars trusts the player enough, he brings luck: the green bar is taller.
+//
+// Keys, a controller's button and a finger all work the same: a press is key_pressed, or a finger landing, and holding
+// is key_down, or a finger staying down.
 
-let FISHING = {t: 0, zone: 0.5, zoneW: 0.2, result: "PRESS {E} WHEN THE MARKER IS IN THE GREEN"}
+// chargeT: how long E has been held for this cast. fly: how long the float is still in the air. nibble: the time to
+// the next twitch. dip: how long the current twitch lasts. bar: the bottom of the green bar, and barV its speed, both
+// in heights of the meter. fishY: where the fish is on the meter (0 bottom, 1 top), fishTo where it swims, and fishT
+// the time until it picks a new place. meter: the catch meter, from 0 to 1.
+let FISHING = {step: "ready", t: 0, charging: false, chargeT: 0, power: 0, wait: 0, fly: 0, nibble: 0, dip: 0,
+               bite: 0, fish: "", bar: 0, barV: 0, barH: 0.24, fishY: 0.5, fishTo: 0.5, fishT: 0, meter: 0, result: ""}
 
-// The green zone's width: wider when Mars trusts the player enough to bring luck (cat.va).
-let FISHING_ZONE = 0.2
-let FISHING_LUCKY_ZONE = 0.27
+// The green bar's height, as a part of the meter: taller when Mars trusts the player enough to bring luck (cat.va).
+let FISHING_BAR = 0.24
+let FISHING_LUCKY_BAR = 0.31
+// Seconds to hook a fish once it bites.
+let FISHING_BITE_TIME = 1.0
+// The green bar: how fast holding lifts it and letting go sinks it (meter heights per second, each second), and its
+// top speed.
+let FISHING_LIFT = 2.6
+let FISHING_SINK = 2.2
+let FISHING_TOP_SPEED = 1.15
+// The catch meter: where it starts, and how fast it fills and drains, per second.
+let FISHING_METER_START = 0.3
+let FISHING_FILL = 0.34
+let FISHING_DRAIN = 0.22
+// Seconds the float flies after a cast.
+let FISHING_FLY = 0.4
 
 fn fishing_start() {
     G.scene = "fish"
+    FISHING.step = "ready"
     FISHING.t = 0
-    FISHING.zoneW = FISHING_ZONE
-    if mars_lucky() { FISHING.zoneW = FISHING_LUCKY_ZONE }
-    FISHING.zone = 0.2 + random() * 0.6
-    FISHING.result = "PRESS {E} WHEN THE MARKER IS IN THE GREEN"
-}
-
-fn marker() {
-    return (sin(FISHING.t * 3.0) + 1) / 2
+    FISHING.charging = false
+    FISHING.power = 0
+    FISHING.result = ""
+    FISHING.barH = FISHING_BAR
+    if mars_lucky() { FISHING.barH = FISHING_LUCKY_BAR }
 }
 
 // True while fishing through the ice.
@@ -56,68 +82,260 @@ fn pick_fish() {
     return ids[0]
 }
 
+// A press: E, space, the controller's button for E, or a finger landing anywhere but on the LEAVE button.
+fn fishing_pressed() {
+    return key_pressed("e") || key_pressed("space") || (touch_ui() && TOUCH.began)
+}
+
+// Held down: the same, while it stays down.
+fn fishing_held() {
+    return key_down("e") || key_down("space") || (touch_ui() && TOUCH.down && TOUCH.hit == nil)
+}
+
 fn fishing_update(dt) {
     FISHING.t += dt
     if key_pressed("esc") {
         G.scene = "play"
         return
     }
-    if key_pressed("e") || key_pressed("space") {
-        sound("cast")
-        if abs(marker() - FISHING.zone) <= FISHING.zoneW / 2 {
-            let id = pick_fish()
-            push(G.fish, id)
-            stat_add("fish", 1)
-            if id == "koi" { stat_add("koi", 1) }
-            sound("catch")
-            FISHING.result = TF("CAUGHT A {0} (WORTH ${1}, {2}%)!", [T(FISH[id].name), FISH[id].value, fish_chance(id)])
-        } else {
-            sound("miss")
-            FISHING.result = "MISSED. TRY AGAIN."
+    let step = FISHING.step
+    if step == "ready" {
+        fishing_ready(dt)
+    } else if step == "wait" {
+        fishing_wait(dt)
+    } else if step == "bite" {
+        FISHING.bite -= dt
+        if fishing_pressed() {
+            fishing_hook()
+        } else if FISHING.bite <= 0 {
+            fishing_lost()
         }
-        FISHING.zone = 0.2 + random() * 0.6
+    } else if step == "reel" {
+        fishing_reel(dt)
     }
+}
+
+// A new press starts charging (so the E that opened fishing doesn't), and letting go casts.
+fn fishing_ready(dt) {
+    if !FISHING.charging {
+        if fishing_pressed() {
+            FISHING.charging = true
+            FISHING.chargeT = 0
+            FISHING.power = 0
+        }
+        return
+    }
+    if fishing_held() {
+        // Up and down, about once a second each way.
+        FISHING.chargeT += dt
+        let p = FISHING.chargeT * 1.2
+        p = p - floor(p / 2) * 2
+        FISHING.power = p
+        if p > 1 { FISHING.power = 2 - p }
+        return
+    }
+    FISHING.charging = false
+    FISHING.step = "wait"
+    FISHING.result = ""
+    FISHING.fly = FISHING_FLY
+    // A strong cast lands far out, where fish bite sooner: up to almost half the wait.
+    FISHING.wait = (1.5 + random() * 5) * (1 - 0.45 * FISHING.power)
+    FISHING.nibble = 0.6 + random() * 1.5
+    FISHING.dip = 0
+    sound("cast")
+}
+
+fn fishing_wait(dt) {
+    if FISHING.fly > 0 {
+        FISHING.fly -= dt
+        if FISHING.fly <= 0 { sound("splash") }
+        return
+    }
+    FISHING.wait -= dt
+    FISHING.dip = max(0, FISHING.dip - dt)
+    FISHING.nibble -= dt
+    if FISHING.nibble <= 0 && FISHING.wait > 0.5 {
+        FISHING.dip = 0.25
+        FISHING.nibble = 0.8 + random() * 2
+        sound("tick")
+    }
+    if fishing_pressed() {
+        // Too soon: the line comes in empty.
+        FISHING.step = "ready"
+        FISHING.result = "TOO EARLY. NOTHING WAS BITING."
+        sound("back")
+    } else if FISHING.wait <= 0 {
+        FISHING.step = "bite"
+        FISHING.bite = FISHING_BITE_TIME
+        FISHING.fish = pick_fish()
+        sound("bite")
+    }
+}
+
+// The fight starts with the green bar around the fish, so the first moment is fair.
+fn fishing_hook() {
+    FISHING.step = "reel"
+    FISHING.fishY = 0.3 + random() * 0.4
+    FISHING.fishTo = FISHING.fishY
+    FISHING.fishT = 0.6
+    FISHING.bar = clamp(FISHING.fishY - FISHING.barH / 2, 0, 1 - FISHING.barH)
+    FISHING.barV = 0
+    FISHING.meter = FISHING_METER_START
+    sound("pick")
+}
+
+fn fishing_reel(dt) {
+    let fight = FISH[FISHING.fish].fight
+    // The green bar rises while held and sinks when let go, bouncing a little off the bottom.
+    if fishing_held() {
+        FISHING.barV += FISHING_LIFT * dt
+    } else {
+        FISHING.barV -= FISHING_SINK * dt
+    }
+    FISHING.barV = clamp(FISHING.barV, -FISHING_TOP_SPEED, FISHING_TOP_SPEED)
+    FISHING.bar += FISHING.barV * dt
+    if FISHING.bar < 0 {
+        FISHING.bar = 0
+        FISHING.barV = -FISHING.barV * 0.3
+    }
+    if FISHING.bar > 1 - FISHING.barH {
+        FISHING.bar = 1 - FISHING.barH
+        FISHING.barV = 0
+    }
+    // The fish picks a new place to swim to now and then: a fighter more often, farther, and it gets there faster.
+    FISHING.fishT -= dt
+    if FISHING.fishT <= 0 {
+        let reach = 0.15 + 0.6 * fight
+        FISHING.fishTo = clamp(FISHING.fishY + (random() * 2 - 1) * reach, 0.04, 0.96)
+        FISHING.fishT = (0.5 + random() * 1.2) * (1.2 - 0.7 * fight)
+    }
+    FISHING.fishY += (FISHING.fishTo - FISHING.fishY) * min(1, dt * (1.2 + 4.5 * fight))
+    let inside = FISHING.fishY >= FISHING.bar && FISHING.fishY <= FISHING.bar + FISHING.barH
+    if inside {
+        FISHING.meter += FISHING_FILL * dt
+    } else {
+        FISHING.meter -= FISHING_DRAIN * dt
+    }
+    if FISHING.meter >= 1 {
+        fishing_caught()
+    } else if FISHING.meter <= 0 {
+        fishing_lost()
+    }
+}
+
+fn fishing_caught() {
+    let id = FISHING.fish
+    push(G.fish, id)
+    stat_add("fish", 1)
+    if id == "koi" { stat_add("koi", 1) }
+    sound("catch")
+    FISHING.result = TF("CAUGHT A {0} (WORTH ${1}, {2}%)!", [T(FISH[id].name), FISH[id].value, fish_chance(id)])
+    FISHING.step = "ready"
+}
+
+fn fishing_lost() {
+    sound("miss")
+    FISHING.result = "IT GOT AWAY."
+    FISHING.step = "ready"
+}
+
+// ---- drawing
+
+// A straight line of `w`-wide squares from (x0, y0) to (x1, y1), in pixels.
+fn fishing_line(x0, y0, x1, y1, w, color) {
+    let steps = max(1, floor(max(abs(x1 - x0), abs(y1 - y0)) / max(1, floor(w / 2))))
+    for i in 0..(steps + 1) {
+        let f = i / steps
+        fill_rect(floor(x0 + (x1 - x0) * f), floor(y0 + (y1 - y0) * f), w, w, color)
+    }
+}
+
+// The float, red over white, with its middle at (x, y), drawn at twice the art size. Sunk, only the red top shows
+// above the water.
+fn fishing_float(x, y, sunk) {
+    let p = 2 * ZOOM
+    let dark = rgb(30, 30, 40)
+    fill_rect(x - p, y - 6 * p, 2 * p, 2 * p, dark)
+    fill_rect(x - 3 * p, y - 4 * p, 6 * p, 4 * p, dark)
+    fill_rect(x - 2 * p, y - 3 * p, 4 * p, 3 * p, rgb(220, 60, 50))
+    fill_rect(x - p, y - 3 * p, p, p, rgb(255, 150, 130))
+    if !sunk {
+        fill_rect(x - 3 * p, y, 6 * p, 4 * p, dark)
+        fill_rect(x - 2 * p, y, 4 * p, 3 * p, rgb(240, 240, 240))
+    }
+}
+
+// A meter that fills from the bottom: a dark track with a white edge.
+fn fishing_track(x, y, w, h) {
+    fill_rect(x, y, w, h, rgb(20, 30, 40))
+    stroke_rect(x, y, w, h, rgb(230, 230, 230))
+}
+
+// From red when empty, through yellow, to green when full.
+fn fishing_fill_color(f) {
+    if f < 0.5 { return rgb(220, floor(80 + 280 * f), 60) }
+    return rgb(floor(220 - 280 * (f - 0.5)), 220, floor(60 + 60 * (f - 0.5)))
+}
+
+// What the line at the bottom says, in English (it is translated when drawn).
+fn fishing_status() {
+    let touch = touch_ui()
+    let step = FISHING.step
+    if step == "wait" { return "WAITING FOR A BITE..." }
+    if step == "bite" {
+        if touch { return "A BITE! TAP!" }
+        return "A BITE! PRESS {E}!"
+    }
+    if step == "reel" {
+        if touch { return "HOLD TO LIFT THE GREEN BAR. KEEP THE FISH IN IT." }
+        return "HOLD {E} TO LIFT THE GREEN BAR. KEEP THE FISH IN IT."
+    }
+    if FISHING.result != "" && !FISHING.charging { return FISHING.result }
+    if touch { return "HOLD A FINGER DOWN, THEN LET GO TO CAST." }
+    return "HOLD {E}, THEN LET GO TO CAST."
 }
 
 fn fishing_draw() {
   let z = ZOOM
   let top = view_h()
-  // Through the ice: pale ice all round and the dark water of the hole in the middle.
   let ice = ice_fishing()
+  // The water, or pale ice all round when it is frozen.
   if ice {
     fill_rect(0, 0, SCREEN_W, top, rgb(184, 212, 236))
   } else {
     fill_rect(0, 0, SCREEN_W, top, rgb(38, 96, 150))
   }
-  let w = 360 * z
-  let h = 18 * z
-  let x = (SCREEN_W - w) / 2
-  let y = top / 2 - 20 * z
-  // The ripples keep clear of the bar and the text under it, so they never cross the letters.
-  let across = floor(SCREEN_W / z) - 70
+  let across = max(40, floor(SCREEN_W / z) - 70)
   for i in 1..12 {
-    let wy = (20 + i * 18) * z
-    if wy < y - 10 * z || wy > y + 76 * z {
-      let streak = rgb(90, 150, 210)
-      if ice { streak = rgb(214, 232, 248) }
-      fill_rect((20 + (i * 151) % across) * z, wy, 30 * z, 2 * z, streak)
-    }
+    let streak = rgb(90, 150, 210)
+    if ice { streak = rgb(214, 232, 248) }
+    fill_rect((20 + (i * 151) % across) * z, (20 + i * 18) * z, 30 * z, 2 * z, streak)
   }
+
+  // The float is in the middle, a little to the left, and the meters to its right.
+  let cx = floor(SCREEN_W / 2) - 40 * z
+  let meterX = min(SCREEN_W - safe_right() - 52 * z, cx + 170 * z)
+  let plateY = top - 36 * z
+  // How far out the float lands: near the bottom for a weak cast, near the top for a strong one.
+  let nearY = plateY - 36 * z
+  let farY = 64 * z
   if ice {
-    // The hole, behind the bar and the text under it: an oval of dark water with a white rim, big enough that the
-    // white text stays on the water.
-    let hw = w + 110 * z
-    let hh = 150 * z
-    let hy = y + 30 * z - hh / 2
+    // The hole: an oval of dark water with a white rim, and the float always lands in it.
+    let hcy = floor((farY + nearY) / 2)
+    let hw = 200 * z
+    let hh = 110 * z
     let rows = 22
     for r in 0..rows {
       let f = (r + 0.5) / rows * 2 - 1
       let half = sqrt(max(0, 1 - f * f)) * hw / 2
-      let ry = hy + r * hh / rows
-      fill_rect(SCREEN_W / 2 - half - 4 * z, ry, half * 2 + 8 * z, hh / rows + z, rgb(236, 244, 252))
-      fill_rect(SCREEN_W / 2 - half, ry, half * 2, hh / rows + z, rgb(34, 80, 140))
+      let ry = hcy - hh / 2 + r * hh / rows
+      fill_rect(cx - half - 4 * z, ry, half * 2 + 8 * z, hh / rows + z, rgb(236, 244, 252))
+      fill_rect(cx - half, ry, half * 2, hh / rows + z, rgb(34, 80, 140))
     }
+    nearY = hcy + 30 * z
+    farY = hcy - 30 * z
   }
+
   let title = "FISHING"
   let title_c = rgb(255, 255, 255)
   if ice {
@@ -128,22 +346,104 @@ fn fishing_draw() {
   if touch_ui() { title_x = floor((SCREEN_W - text_width(T(title), 2 * z)) / 2) }
   draw_text(T(title), title_x, 12 * z, title_c, 2 * z)
 
-  fill_rect(x, y, w, h, rgb(20, 30, 40))
-  let zoneX = x + FISHING.zone * w - FISHING.zoneW * w / 2
-  fill_rect(zoneX, y, FISHING.zoneW * w, h, rgb(80, 200, 90))
-  stroke_rect(x, y, w, h, rgb(230, 230, 230))
-  let mx = x + marker() * w
-  fill_rect(mx - 2 * z, y - 6 * z, 4 * z, h + 12 * z, rgb(255, 240, 120))
+  // The bank the player stands on, along the bottom: grass, or snow in winter.
+  let bank = rgb(74, 140, 70)
+  let bank_edge = rgb(52, 104, 52)
+  if ice {
+    bank = rgb(240, 246, 252)
+    bank_edge = rgb(200, 216, 232)
+  }
+  fill_rect(0, plateY - 14 * z, SCREEN_W, top - plateY + 14 * z, bank)
+  fill_rect(0, plateY - 14 * z, SCREEN_W, 2 * z, bank_edge)
 
-  let result = FISHING.result
+  // The rod comes in from the bottom left, and the line runs from its tip to the float.
+  let baseX = cx - 150 * z
+  let tipX = cx - 96 * z
+  let tipY = plateY - 96 * z
+  fishing_line(baseX, plateY + 6 * z, tipX, tipY, 3 * z, rgb(120, 80, 48))
+  let landY = floor(nearY + (farY - nearY) * FISHING.power)
+  let fx = tipX
+  let fy = tipY + 26 * z
+  let step = FISHING.step
+  let on_water = step != "ready"
+  if step == "wait" && FISHING.fly > 0 {
+    // In the air: along an arc from the rod tip to where it lands.
+    on_water = false
+    let f = 1 - FISHING.fly / FISHING_FLY
+    fx = floor(tipX + (cx - tipX) * f)
+    fy = floor(tipY + (landY - tipY) * f - sin(f * 3.14159) * 40 * z)
+  } else if on_water {
+    fx = cx
+    fy = landY + floor(sin(FISHING.t * 3) * z)
+    if FISHING.dip > 0 { fy += 4 * z }
+  }
+  if step == "bite" {
+    fx += floor(sin(FISHING.t * 40) * 2 * z)
+    fy += 6 * z
+  }
+  fishing_line(tipX, tipY, fx, fy - 12 * z, z, rgb(230, 230, 230))
+  if on_water {
+    // Rings on the water round the float, wider while it twitches or goes under.
+    let ring = 14
+    if FISHING.dip > 0 { ring = 20 }
+    if step == "bite" || step == "reel" { ring = 26 }
+    fill_rect(fx - ring * z, fy + 6 * z, (ring - 9) * z, z, rgb(170, 210, 240))
+    fill_rect(fx + 9 * z, fy + 6 * z, (ring - 9) * z, z, rgb(170, 210, 240))
+  }
+  fishing_float(fx, fy, step == "bite" || step == "reel")
+  if step == "bite" {
+    // A "!" over the float.
+    draw_text("!", fx - 4 * z + 2 * z, fy - 44 * z + 2 * z, rgb(30, 30, 40), 3 * z)
+    draw_text("!", fx - 4 * z, fy - 44 * z, rgb(255, 230, 90), 3 * z)
+  }
+
+  let th = plateY - 44 * z - 30 * z
+  let ty = 30 * z
+  if FISHING.charging {
+    // The power of the cast, beside the rod, filling up and down.
+    let pw = 10 * z
+    let px = max(safe_left() + 8 * z, baseX - 40 * z)
+    let pt = tipY - 20 * z
+    let pht = plateY - 30 * z - pt
+    fishing_track(px, pt, pw, pht)
+    let ph = floor(FISHING.power * (pht - 2 * z))
+    fill_rect(px + z, pt + pht - z - ph, pw - 2 * z, ph, fishing_fill_color(FISHING.power))
+  }
+  if step == "reel" {
+    // The fight: the fish and the green bar on the left, the catch meter on the right.
+    fishing_track(meterX, ty, 22 * z, th)
+    let inner = th - 2 * z
+    let bottom = ty + th - z
+    let bh = floor(FISHING.barH * inner)
+    let by = bottom - floor((FISHING.bar + FISHING.barH) * inner)
+    fill_rect(meterX + z, by, 20 * z, bh, rgb(80, 200, 90))
+    fill_rect(meterX + z, by, 20 * z, z, rgb(170, 240, 170))
+    draw_sprite("icon_fish", meterX + 5 * z, bottom - floor(FISHING.fishY * inner) - 6 * z, false, z)
+    fishing_track(meterX + 28 * z, ty, 8 * z, th)
+    let mh = floor(clamp(FISHING.meter, 0, 1) * inner)
+    fill_rect(meterX + 29 * z, bottom - mh, 6 * z, mh, fishing_fill_color(FISHING.meter))
+  }
+
+  // What to do, on a dark plate so it reads on water and ice alike. Long lines wrap (the large font, a narrow screen),
+  // and the plate grows upwards to fit them.
   let hint = T("{E}: CAST / REEL     {ESC}: LEAVE")
   if touch_ui() {
-    // Tapping anywhere casts, the moment the finger lands. LEAVE is a button.
-    if result == "PRESS {E} WHEN THE MARKER IS IN THE GREEN" { result = "TAP WHEN THE MARKER IS IN THE GREEN" }
-    touch_zone_now(0, 0, SCREEN_W, SCREEN_H, "e")
+    // LEAVE is a button; the rest of the screen is for the cast and the reel.
     touch_back(hint_label(hint, "ESC"))
     hint = ""
   }
-  draw_text(T(result), x, y + 40 * z, rgb(240, 240, 240), z)
-  draw_text(hint, x, y + 60 * z, rgb(180, 200, 220), z)
+  let maxw = SCREEN_W - 28 * z
+  let lines = wrap_lines([T(fishing_status())], maxw, z)
+  let said = len(lines)
+  if hint != "" {
+    for line in wrap_lines([hint], maxw, z) { push(lines, line) }
+  }
+  let ph = (len(lines) * 12 + 8) * z
+  let py = top - 4 * z - ph
+  fill_rect(8 * z, py, SCREEN_W - 16 * z, ph, rgba(20, 24, 36, 220))
+  for i in 0..len(lines) {
+    let c = rgb(240, 240, 240)
+    if i >= said { c = rgb(180, 200, 220) }
+    draw_text(lines[i], 14 * z, py + (5 + i * 12) * z, c, z)
+  }
 }

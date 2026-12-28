@@ -14,7 +14,8 @@ at the end list the sprites that don't follow it yet.
 - Some sprites are drawn by Python scripts in [`tools/`](../tools/). Don't edit those PNGs by hand, because the
   script will overwrite your change the next time it runs. Change the script instead, or ask for the script to be
   changed:
-  - `christmas-sprites.py`: the Christmas tree, the Santa hats, the snow layer (`snow_*`) and the snowball marks.
+  - `christmas-sprites.py`: the Santa hats, the snow layer (`snow_*`) and the snowball marks. (The Christmas tree,
+    `xmas_tree` and `xmas_tree_lit`, is an ordinary PNG.)
   - `winter-sprites.py`: the bare tree, snow on the trees and bushes, the stone road, the ice and the snowy hole.
   - `carpet-sprites.py`: the joined carpets (`carpet_0` to `carpet_15`), made from `carpet.png`. Repaint
     `carpet.png`, then run the script.

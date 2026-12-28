@@ -98,6 +98,27 @@ fn xmas_pack_away() {
   }
 }
 
+// The tree used to take one tile. In a save from then, a tree whose second tile, below it, is now taken (by a wall, the
+// bed or another piece) goes back into the furniture storage, to be put up again where it fits.
+fn xmas_tree_fit() {
+  let was = G.map
+  G.map = "home"
+  let standing = []
+  for key in keys(G.furn) {
+    if G.furn[key] == "xmas_tree" { push(standing, key) }
+  }
+  for key in standing {
+    del(G.furn, key)
+    let p = split(key, ",")
+    if spot_free(num(p[0]), num(p[1]), "xmas_tree") {
+      G.furn[key] = "xmas_tree"
+    } else {
+      push(G.furnOwned, "xmas_tree")
+    }
+  }
+  G.map = was
+}
+
 // True for furniture that is put away out of its season: the Christmas tree, outside Christmas.
 fn xmas_hidden(id) {
   return id == "xmas_tree" && !xmas_on()

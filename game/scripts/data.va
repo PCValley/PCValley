@@ -87,8 +87,8 @@ let PARTS = {
   ram_8: {name: "8GB RAM", kind: "ram", cost: 40, perf: 8},
   ram_16: {name: "16GB RAM", kind: "ram", cost: 80, perf: 15},
   ram_32: {name: "32GB RAM", kind: "ram", cost: 150, perf: 24},
-  board_b: {name: "BASIC BOARD", kind: "board", cost: 60, perf: 4},
-  board_z: {name: "PRO BOARD", kind: "board", cost: 160, perf: 10},
+  board_b: {name: "BASIC MOTHERBOARD", kind: "board", cost: 60, perf: 4},
+  board_z: {name: "PRO MOTHERBOARD", kind: "board", cost: 160, perf: 10},
   psu_450: {name: "450W PSU", kind: "psu", cost: 45, perf: 0},
   psu_750: {name: "750W PSU", kind: "psu", cost: 95, perf: 2},
   case_m: {name: "MESH CASE", kind: "case", cost: 50, perf: 0},
@@ -106,13 +106,14 @@ let CUSTOMERS = [
 ]
 
 // winter: caught only through the hole in the ice, in winter (fishing.va).
+// fight: how hard the fish is to reel in, from 0 (calm) to 1 (darts all over the meter).
 let FISH = {
-  carp: {name: "CARP", value: 5, weight: 50},
-  bass: {name: "BASS", value: 15, weight: 30},
-  trout: {name: "TROUT", value: 28, weight: 15},
-  koi: {name: "GOLDEN KOI", value: 100, weight: 5},
-  pike: {name: "PIKE", value: 40, weight: 18, winter: true},
-  char: {name: "ARCTIC CHAR", value: 65, weight: 9, winter: true},
+  carp: {name: "CARP", value: 5, weight: 50, fight: 0.15},
+  bass: {name: "BASS", value: 15, weight: 30, fight: 0.35},
+  trout: {name: "TROUT", value: 28, weight: 15, fight: 0.55},
+  koi: {name: "GOLDEN KOI", value: 100, weight: 5, fight: 0.9},
+  pike: {name: "PIKE", value: 40, weight: 18, winter: true, fight: 0.65},
+  char: {name: "ARCTIC CHAR", value: 65, weight: 9, winter: true, fight: 0.75},
 }
 let FISH_IDS = ["carp", "bass", "trout", "koi", "pike", "char"]
 
@@ -168,8 +169,8 @@ let FURN = {
   candle: {name: "CANDLE", price: 10, sprite: "candle", w: 1, h: 1, turns: 0, cw: "candle", ccw: "candle", layer: "top"},
   toy: {name: "CAT TOY", price: 20, sprite: "cat_toy", w: 1, h: 1, turns: 0, cw: "toy", ccw: "toy", layer: "furn"},
   catbed: {name: "CAT BED", price: 45, sprite: "catbed", w: 1, h: 1, turns: 0, cw: "catbed", ccw: "catbed", layer: "furn"},
-  // A Christmas gift (season.va), not sold. Its lights blink between its two sprites.
-  xmas_tree: {name: "CHRISTMAS TREE", sprite: "xmas_tree", blink: "xmas_tree_lit", w: 1, h: 1, turns: 0, cw: "xmas_tree", ccw: "xmas_tree", layer: "furn", solid: true},
+  // A Christmas gift (season.va), not sold. One tile wide and two tall. Its lights blink between its two sprites.
+  xmas_tree: {name: "CHRISTMAS TREE", sprite: "xmas_tree", blink: "xmas_tree_lit", w: 1, h: 2, turns: 0, cw: "xmas_tree", ccw: "xmas_tree", layer: "furn", solid: true},
 }
 let FURN_IDS = ["rug", "sofa", "plant", "table", "shelf", "carpet", "candle", "catbed", "toy"]
 

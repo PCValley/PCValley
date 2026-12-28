@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Draws the Christmas sprites in game/assets/sprites: the tree (xmas_tree, and xmas_tree_lit with its lights the other
-way), the Santa hats (santa_hat for Mars, santa_hat_front for John), the tiles and hills of snow lying in the valley
-(snow_*), and the marks snowballs leave (snowball_dent, snowball_splat). Run it from the project root
+"""Draws the Christmas sprites in game/assets/sprites: the Santa hats (santa_hat for Mars, santa_hat_front for John), the
+tiles and hills of snow lying in the valley (snow_*), and the marks snowballs leave (snowball_dent, snowball_splat).
+The Christmas tree (xmas_tree.png, and xmas_tree_lit.png with its lights the other way) is not made here: it is an
+ordinary PNG, edited by hand. Run it from the project root
 after changing a sprite here:
 
     python3 tools/christmas-sprites.py
@@ -14,37 +15,7 @@ import sys
 from PIL import Image
 
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "game", "assets", "sprites")
-O=(40,36,48,255); G=(60,150,70,255); D=(40,110,55,255); B=(170,90,60,255); Y=(255,220,90,255)
-R=(220,60,60,255); Bl=(90,150,240,255); W=(245,240,230,255); P=(240,160,60,255); _=(0,0,0,0)
-tree = [
-"........*.......",
-".......***......",
-"........o.......",
-".......ogo......",
-"......oggdo.....",
-".....ogg1gdo....",
-"......oggdo.....",
-".....og2ggdo....",
-"....oggggd3o....",
-".....oggggdo....",
-"....og4gggddo...",
-"...oggggg5gddo..",
-"...ooooooooooo..",
-"......obbo......",
-"......obbo......",
-"......oooo......",
-]
-def tree_img(lit):
-    cols = [R, Y, Bl, P, W] if lit == 0 else [Bl, W, R, Y, P]
-    im = Image.new('RGBA', (16, 16), _)
-    for y, row in enumerate(tree):
-        for x, c in enumerate(row):
-            col = {'.': _, '*': Y, 'o': O, 'g': G, 'd': D, 'b': B}.get(c)
-            if c.isdigit(): col = cols[int(c) - 1]
-            im.putpixel((x, y), col)
-    return im
-tree_img(0).save(out + '/xmas_tree.png')
-tree_img(1).save(out + '/xmas_tree_lit.png')
+O=(40,36,48,255); R=(220,60,60,255); W=(245,240,230,255); _=(0,0,0,0)
 # Mars's Santa hat, from the side as he faces right: its top flops back over his head and hangs down behind it, ending
 # in a white pompom, on a white brim. season.va places it on each of his sprites (SANTA_HAT) and mirrors it when he
 # faces left. Drawn in John's hat's colours, which are defined further down, so they're spelled out here.

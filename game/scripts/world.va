@@ -425,7 +425,11 @@ fn draw_furniture_ending_at(tx, ty, cx, cy) {
   let above = decor_key(tx, ty - 1)
   if has(G.furn, above) {
     let f = FURN[G.furn[above]]
-    if f.h == 2 { draw_sprite(f.sprite, tx * t - cx, (ty - 1) * t - cy, false, ZOOM, f.turns) }
+    if f.h == 2 {
+      let sprite = f.sprite
+      if has(f, "blink") && floor(time_now() * 1.5) % 2 == 1 { sprite = f.blink }
+      draw_sprite(sprite, tx * t - cx, (ty - 1) * t - cy, false, ZOOM, f.turns)
+    }
   }
 }
 
@@ -611,6 +615,8 @@ fn draw_shop_queue(cx, cy) {
     let c = G.queue[i]
     let sx = 8 * t - cx
     let sy = (3 + i * 2) * t - cy
+    // A shadow on the floor under their feet, like the player's.
+    draw_sprite("player_shadow", sx, sy + 12 * ZOOM, false, ZOOM)
     draw_sprite(c.sprite, sx, sy, false, ZOOM)
     // A dark shadow one pixel down and right keeps the white name readable on the light floor.
     draw_text(T(c.name), sx - 5 * ZOOM, sy - 7 * ZOOM, rgb(30, 30, 40), ZOOM)

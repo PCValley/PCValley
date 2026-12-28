@@ -23,6 +23,12 @@ PCValley is a farming-and-shop sim. It runs on CatEngine, which shows its start-
 extra money, and decorate your house. The engine, **CatEngine**, is written in C++; the game itself is written in
 **VaLang**, a small scripting language (see [`engine/docs/VALANG.md`](engine/docs/VALANG.md)).
 
+Fishing takes a little patience. Hold `E` to charge your cast and let go to throw the line; a stronger cast lands
+farther out, where fish bite sooner. Then wait: the float twitches at a nibble, but reel in too early and the line comes
+back empty. When it goes under, press `E` quickly to hook the fish, and then reel it in: holding `E` lifts a green bar
+and letting go lets it sink, and while the fish stays inside the bar, the catch meter fills. Calm fish such as carp
+are easy; the golden koi darts all over the place.
+
 Mars, the cat, wanders the valley, the house and the shop. Feed him a fish you caught, or pet him. The more he
 trusts you, the more he does: he rolls over, brings you a fish some mornings, plays with a cat toy if you buy one,
 and once he trusts you enough, fishing gets luckier.
@@ -133,7 +139,9 @@ two seconds.
 - **Doing things:** a button at the bottom right says what you can do where you stand, such as BUY PARTS or SLEEP.
 - **Achievements:** the trophy at the top right, beside MENU.
 - **Menus:** tap a row, and drag long lists. BACK closes the menu.
-- **Messages and fishing:** tap anywhere.
+- **Messages:** tap anywhere.
+- **Fishing:** hold a finger anywhere on the screen to charge the cast and let go to throw it, tap when a fish bites,
+  and hold to lift the green bar while you reel it in. LEAVE is at the top left.
 
 - **Building PCs:** drag parts from the tray onto the case, or tap them. Drag a part off the case to take it out.
 - **Decorating:** drag furniture to move it. Tap a piece to turn it. A red outline means it doesn't fit there.

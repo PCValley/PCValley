@@ -270,7 +270,7 @@ fn menu_background() {
     // In winter: snow on the roof and snow falling, and at Christmas a tree beside the shop.
     if winter_on() {
         fill_rect(bx - 2 * z, by - 8 * z, 64 * z, 3 * z, rgb(250 * d, 252 * d, 255 * d))
-        if xmas_on() { draw_sprite("xmas_tree", bx + 66 * z, horizon - 30 * z, false, 2 * z) }
+        if xmas_on() { draw_sprite("xmas_tree", bx + 68 * z, horizon - 30 * z, false, z) }
         draw_title_snow(horizon - 8 * z, 200, 70)
     }
 }

@@ -28,10 +28,11 @@ fn spawn_customer() {
 
 fn supplier_menu() {
     let items = []
-    // Today's prices (market.va), with how far each is from its usual price.
+    // Each part with the points it adds to a PC's score, and today's price (market.va) with how far it is from the
+    // usual price.
     for id in PART_ORDER {
         let p = PARTS[id]
-        let line = T(p.name) + "  $" + str(part_price(id))
+        let line = T(p.name) + " (+" + str(p.perf) + ")  $" + str(part_price(id))
         let change = price_change(id)
         if change != "" { line = line + "  " + change }
         push(items, line)
@@ -222,7 +223,17 @@ fn bench_tray() {
         if id != "" { remove_value(left, id) }
     }
     if BUILD.hand != "" { remove_value(left, BUILD.hand) }
-    return left
+    // In the supplier's order: by kind, and the cheapest of each kind first.
+    let sorted = []
+    for part in PART_ORDER {
+        for id in left {
+            if id == part { push(sorted, id) }
+        }
+    }
+    for id in left {
+        if index_of(PART_ORDER, id) < 0 { push(sorted, id) }
+    }
+    return sorted
 }
 
 // The index in bench_tray() of the row under (x, y), or -1.

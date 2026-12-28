@@ -2,6 +2,10 @@
 
 let UI = {menu: nil, msg: nil}
 let MENU_ROWS = 8
+// For this many updates (a fifth of a second) after a menu or message opens, E doesn't pick or close it. Pressing E fast
+// could otherwise close a message, such as what was just bought, before it was ever seen, and pick from the menu that
+// opens after it. Taps wait in the same way (TOUCH.wait).
+let UI_SETTLE = 12
 
 fn ui_busy() {
   return UI.menu != nil || UI.msg != nil
@@ -9,21 +13,23 @@ fn ui_busy() {
 
 // `handler` is called with the 0-based index of the chosen item.
 fn menu_open(title, items, handler) {
-  UI.menu = {title: title, items: items, handler: handler, sel: 0, top: 0}
+  UI.menu = {title: title, items: items, handler: handler, sel: 0, top: 0, age: 0}
 }
 
 fn message(lines) {
-  UI.msg = {lines: lines, done: nil}
+  UI.msg = {lines: lines, done: nil, age: 0}
   sound("message")
 }
 
 // `done` runs after the player closes the message.
 fn message_then(lines, done) {
-  UI.msg = {lines: lines, done: done}
+  UI.msg = {lines: lines, done: done, age: 0}
 }
 
 fn ui_update() {
   if UI.msg != nil {
+    UI.msg.age += 1
+    if UI.msg.age <= UI_SETTLE { return }
     if key_pressed("e") || key_pressed("enter") || key_pressed("esc") {
       let done = UI.msg.done
       UI.msg = nil
@@ -32,6 +38,7 @@ fn ui_update() {
     return
   }
   let m = UI.menu
+  m.age += 1
   let n = len(m.items)
   if key_pressed("esc") {
     UI.menu = nil
@@ -39,7 +46,7 @@ fn ui_update() {
   }
   if key_pressed("down") { m.sel = (m.sel + 1) % n }
   if key_pressed("up") { m.sel = (m.sel + n - 1) % n }
-  if key_pressed("e") || key_pressed("enter") {
+  if (key_pressed("e") || key_pressed("enter")) && m.age > UI_SETTLE {
     let pick = m.sel
     let handler = m.handler
     UI.menu = nil
