@@ -433,6 +433,40 @@ fn draw_furniture_ending_at(tx, ty, cx, cy) {
   }
 }
 
+// The current map as draw_world needs it, as rows: `tiles`, each tile's character as tile_at gives it, and `floors`,
+// the floor sprite drawn on it (nil for none). The view takes in most of the valley, and working every tile out again
+// in every frame was too slow for the PS4, so they're worked out once and again only when `key` changes: the map, the
+// shop or house being made bigger, the season, the dug-up square and the repair shop opening.
+let MAP_VIEW = {key: "", tiles: [], floors: []}
+
+fn map_view() {
+  let key = G.map + "|" + str(G.shopLevel) + "|" + str(G.homeLevel) + "|" + str(winter_on()) + "|" + str(G.dug) + "|" + G.secret
+  if key == MAP_VIEW.key { return MAP_VIEW }
+  let rows = map_now().rows
+  let tiles = []
+  let floors = []
+  for ty in 0..len(rows) {
+    let tile_row = []
+    let floor_row = []
+    for tx in 0..len(rows[ty]) {
+      let ch = tile_at(tx, ty)
+      let base = FLOOR[ch]
+      if base != nil {
+        if has(DOOR_TILES, ch) { base = door_wall(tx, ty, base) }
+        base = winter_floor(base, tx, ty)
+      }
+      push(tile_row, ch)
+      push(floor_row, base)
+    }
+    push(tiles, tile_row)
+    push(floors, floor_row)
+  }
+  MAP_VIEW.key = key
+  MAP_VIEW.tiles = tiles
+  MAP_VIEW.floors = floors
+  return MAP_VIEW
+}
+
 fn draw_world() {
   let t = TILE * ZOOM
   let cam = camera()
@@ -442,18 +476,24 @@ fn draw_world() {
   let y0 = floor(cy / t)
   let x1 = x0 + SCREEN_W / t + 2
   let y1 = y0 + view_h() / t + 2
+  let view = map_view()
+  let tiles = view.tiles
+  let home = G.map == "home"
+  // Only the tiles that are on the map. Beyond its edges (round a small room) there is nothing to draw.
+  let mx0 = max(0, x0)
+  let my0 = max(0, y0)
+  let mx1 = min(len(tiles[0]), x1)
+  let my1 = min(len(tiles), y1)
 
   // Floors first, so no floor is ever drawn over a piece standing on it.
-  for ty in y0..y1 {
-    for tx in x0..x1 {
-      let ch = tile_at(tx, ty)
-      let base = FLOOR[ch]
+  for ty in my0..my1 {
+    let floor_row = view.floors[ty]
+    let sy = ty * t - cy
+    for tx in mx0..mx1 {
+      let base = floor_row[tx]
       if base == nil { continue }
-      if has(DOOR_TILES, ch) { base = door_wall(tx, ty, base) }
-      base = winter_floor(base, tx, ty)
-      draw_sprite(base, tx * t - cx, ty * t - cy, false, ZOOM)
-      let carpet_key = str(tx) + "," + str(ty)
-      if G.map == "home" && has(G.carpets, carpet_key) { draw_carpet(tx, ty, tx * t - cx, ty * t - cy) }
+      draw_sprite(base, tx * t - cx, sy, false, ZOOM)
+      if home && has(G.carpets, decor_key(tx, ty)) { draw_carpet(tx, ty, tx * t - cx, sy) }
     }
   }
 
@@ -467,25 +507,26 @@ fn draw_world() {
 
   // Then row by row, top to bottom. Each row draws its furniture and objects, then its trees,
   // so anything lower on screen covers what is above it, and trees stay visible.
-  for ty in y0..y1 {
-    for tx in x0..x1 {
-      let ch = tile_at(tx, ty)
-      if has(OVERLAY, ch) && ch != "T" {
+  let tree = OVERLAY["T"][0]
+  for ty in my0..my1 {
+    let tile_row = tiles[ty]
+    let sy = ty * t - cy
+    for tx in mx0..mx1 {
+      let ch = tile_row[tx]
+      if ch != "T" && has(OVERLAY, ch) {
         for o in OVERLAY[ch] {
           if has(JOINED, o[0]) {
-            draw_joined(o[0], tx * t - cx, ty * t - cy, map_neighbours(ch, tx, ty))
+            draw_joined(o[0], tx * t - cx, sy, map_neighbours(ch, tx, ty))
           } else {
-            draw_sprite(o[0], tx * t - cx + o[1] * ZOOM, ty * t - cy + o[2] * ZOOM, false, ZOOM)
+            draw_sprite(o[0], tx * t - cx + o[1] * ZOOM, sy + o[2] * ZOOM, false, ZOOM)
           }
         }
-        if ch == "b" { draw_bush_snow(tx, ty, tx * t - cx, ty * t - cy) }
+        if ch == "b" { draw_bush_snow(tx, ty, tx * t - cx, sy) }
       }
-      draw_furniture_ending_at(tx, ty, cx, cy)
+      if home { draw_furniture_ending_at(tx, ty, cx, cy) }
     }
-    for tx in x0..x1 {
-      if tile_at(tx, ty) != "T" { continue }
-      let o = OVERLAY["T"][0]
-      draw_tree(tx, ty, tx * t - cx + o[1] * ZOOM, ty * t - cy + o[2] * ZOOM)
+    for tx in mx0..mx1 {
+      if tile_row[tx] == "T" { draw_tree(tx, ty, tx * t - cx + tree[1] * ZOOM, sy + tree[2] * ZOOM) }
     }
     // Whoever stands on this row is drawn now: trees further down cover them, and they cover
     // anything further up.
